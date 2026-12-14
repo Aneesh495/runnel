@@ -33,7 +33,7 @@ versioned interface for scripts.
 ## Compare two captures
 
 ```sh
-node bin/runnel.mjs compare examples/interrupted.json examples/recovered.json
+node bin/runnel.mjs compare --text examples/interrupted.json examples/recovered.json
 ```
 
 The second capture records successful outcomes for `scan` and `test`, so
@@ -41,7 +41,11 @@ The second capture records successful outcomes for `scan` and `test`, so
 that `publish` actually ran. `archive` still has the same gate and is not
 included in the comparison.
 
-A comparison returns `{"version": 1, "changes": [...]}`. Each changed job
+The text view labels recorded changes as `observed` and inferred changes as
+`gate`. It keeps blocker and awaiting details even when the same job remains
+blocked. Identical captures get a short no-change message.
+
+Without `--text`, a comparison returns `{"version": 1, "changes": [...]}`. Each changed job
 has an `id` and one or both of `observation` and `gate`, each containing a
 `before` and `after` value. Gate values keep the same structure used by
 `explain`, including changed blocker or awaiting lists even when the gate
