@@ -20,12 +20,12 @@ const base = {version: 1, jobs: [
   job("unrelated", "failure"),
 ]};
 
-function run(snapshot, id = "release") {
+function run(snapshot, id = "release", {text = false} = {}) {
   const dir = mkdtempSync(join(tmpdir(), "runnel-trace-"));
   try {
     const file = join(dir, "saved CI.json");
     writeFileSync(file, JSON.stringify(snapshot));
-    return spawnSync(process.execPath, [cli, "trace", file, id], {encoding: "utf8"});
+    return spawnSync(process.execPath, [cli, "trace", ...(text ? ["--text"] : []), file, id], {encoding: "utf8"});
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }
@@ -112,4 +112,81 @@ test("trace validates the entire graph before reporting a target", () => {
   assert.equal(result.status, 2);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /depends on undefined job "never-defined"/);
+});
+
+const textTrace = (snapshot, id) => run(snapshot, id, {text: true});
+
+test("terminal trace displays direct gate separately from shortest upstream paths", () => {
+  const result = textTrace(base);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, [
+    '"release": observed unknown; gate waiting for "alpha"',
+    'Recorded non-success:',
+    '  failure: "release" -> "alpha" -> "compiler"',
+    '  cancelled: "release" -> "zeta" -> "lint"',
+    'Unfinished or unknown:',
+    '  unknown: "release" -> "alpha"',
+    '  running: "release" -> "zeta" -> "scan"',
+    "",
+  ].join("\n"));
+});
+
+test("terminal trace preserves the same direct blocker and pending prerequisites", () => {
+  const snapshot = {version: 1, jobs: [
+    job("archive", "unknown", ["publish", "upload"]),
+    job("publish", "failure"), job("upload", "queued"),
+  ]};
+  const result = textTrace(snapshot, "archive");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout,
+    /^"archive": observed unknown; gate blocked by "publish" \(failure\); awaiting "upload"$/m);
+  assert.match(result.stdout, /^  queued: "archive" -> "upload"$/m);
+});
+
+test("terminal trace distinguishes no upstream evidence from job success", () => {
+  const result = textTrace(base, "compiler");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '"compiler": observed failure; gate ready\nNo upstream non-success or unfinished observations.\n');
+});
+
+test("terminal trace paths are stable across equivalent input orderings", () => {
+  const reordered = {version: 1, jobs: [...base.jobs].reverse().map(
+    row => ({...row, needs: [...row.needs].reverse()}))};
+  const result = textTrace(reordered);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, textTrace(base).stdout);
+});
+
+test("terminal trace quotes arrows in IDs and does not emit injected lines or controls", () => {
+  const weird = 'a -> b\n\x1b\u009b\u202e\u2028';
+  const snapshot = {version: 1, jobs: [job("link", "unknown", [weird]), job(weird, "failure")]};
+  const result = textTrace(snapshot, "link");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.split("\n").length, 4);
+  assert.doesNotMatch(result.stdout, /[\x1b\u009b\u202e\u2028]/u);
+  assert.ok(result.stdout.includes(String.raw`failure: "link" -> "a -> b\n\u001b\u{9b}\u{202e}\u{2028}"`));
+});
+
+test("terminal trace rejects invalid input before emitting any partial paths", () => {
+  const invalid = {version: 2, jobs: base.jobs};
+  for (const [snapshot, id, diagnostic] of [
+    [invalid, "release", /snapshot.version/],
+    [base, "not-found", /unknown job "not-found"/],
+  ]) {
+    const text = textTrace(snapshot, id);
+    const json = run(snapshot, id);
+    assert.equal(text.status, 2);
+    assert.equal(text.stdout, "");
+    assert.match(text.stderr, diagnostic);
+    assert.equal(text.stderr, json.stderr);
+  }
+});
+
+test("an incomplete --text invocation is a usage error, not a file read", () => {
+  const result = spawnSync(process.execPath, [cli, "trace", "--text", "snapshot.json"],
+    {encoding: "utf8"});
+  assert.equal(result.status, 64);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /^usage:.*trace \[--text\]/);
 });

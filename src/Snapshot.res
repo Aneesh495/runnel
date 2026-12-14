@@ -268,15 +268,16 @@ let renderGate = (gate: Gate.readiness) =>
     "blocked by " ++ blockers->Array.join(", ") ++ pending
   }
 
+let renderRow = (row: Analysis.report) =>
+  quote(row.id) ++ ": observed " ++ observationName(row.observation) ++
+  "; gate " ++ renderGate(row.gate)
+
 let explainText = value =>
   explainRows(value)->Result.map(rows => {
     if rows->Array.length == 0 {
       "No jobs in snapshot."
     } else {
-      rows->Array.map((row: Analysis.report) =>
-        quote(row.id) ++ ": observed " ++ observationName(row.observation) ++
-        "; gate " ++ renderGate(row.gate)
-      )->Array.join("\n")
+      rows->Array.map(renderRow)->Array.join("\n")
     }
   })
 
@@ -304,35 +305,65 @@ let compareText = (before, after) =>
     }
   })
 
-let trace = (value, id) =>
+let traceRows = (value, id) =>
   decodeGraph(value)->Result.flatMap(graph =>
     switch Trace.trace(graph, id) {
     | None => Error("unknown job " ++ quote(id))
-    | Some(report) =>
-      let recorded = report.recordedNonSuccess->Array.map((row: Trace.recorded) =>
-        obj([
-          ("id", str(row.id)),
-          ("conclusion", str(conclusionName(row.conclusion))),
-          ("path", JSON.Encode.stringArray(row.path)),
-        ])
-      )
-      let unfinished = report.unfinished->Array.map((row: Trace.unfinished) => {
-        let name = switch row.state {
-        | MissingObservation => "unknown"
-        | StillQueued => "queued"
-        | StillRunning => "running"
-        }
-        obj([
-          ("id", str(row.id)),
-          ("observation", str(name)),
-          ("path", JSON.Encode.stringArray(row.path)),
-        ])
-      })
-      Ok(obj([
-        ("version", JSON.Encode.int(1)),
-        ("job", encodeReport(report.job)),
-        ("recordedNonSuccess", JSON.Encode.array(recorded)),
-        ("unfinished", JSON.Encode.array(unfinished)),
-      ]))
+    | Some(report) => Ok(report)
     }
   )
+
+let unfinishedName = (state: Trace.unfinishedState) =>
+  switch state {
+  | MissingObservation => "unknown"
+  | StillQueued => "queued"
+  | StillRunning => "running"
+  }
+
+let trace = (value, id) =>
+  traceRows(value, id)->Result.map((report: Trace.report) => {
+    let recorded = report.recordedNonSuccess->Array.map((row: Trace.recorded) =>
+      obj([
+        ("id", str(row.id)),
+        ("conclusion", str(conclusionName(row.conclusion))),
+        ("path", JSON.Encode.stringArray(row.path)),
+      ])
+    )
+    let unfinished = report.unfinished->Array.map((row: Trace.unfinished) =>
+      obj([
+        ("id", str(row.id)),
+        ("observation", str(unfinishedName(row.state))),
+        ("path", JSON.Encode.stringArray(row.path)),
+      ])
+    )
+    obj([
+      ("version", JSON.Encode.int(1)),
+      ("job", encodeReport(report.job)),
+      ("recordedNonSuccess", JSON.Encode.array(recorded)),
+      ("unfinished", JSON.Encode.array(unfinished)),
+    ])
+  })
+
+// Keep every ID quoted, so arrows inside IDs are distinct from path separators.
+let renderPath = path => path->Array.map(quote)->Array.join(" -> ")
+
+let traceText = (value, id) =>
+  traceRows(value, id)->Result.map((report: Trace.report) => {
+    let lines = [renderRow(report.job)]
+    if report.recordedNonSuccess->Array.length != 0 {
+      lines->Array.push("Recorded non-success:")
+      report.recordedNonSuccess->Array.forEach((row: Trace.recorded) =>
+        lines->Array.push("  " ++ conclusionName(row.conclusion) ++ ": " ++ renderPath(row.path))
+      )
+    }
+    if report.unfinished->Array.length != 0 {
+      lines->Array.push("Unfinished or unknown:")
+      report.unfinished->Array.forEach((row: Trace.unfinished) =>
+        lines->Array.push("  " ++ unfinishedName(row.state) ++ ": " ++ renderPath(row.path))
+      )
+    }
+    if lines->Array.length == 1 {
+      lines->Array.push("No upstream non-success or unfinished observations.")
+    }
+    lines->Array.join("\n")
+  })

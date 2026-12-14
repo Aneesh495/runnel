@@ -12,3 +12,6 @@ let compareText: (JSON.t, JSON.t) => result<string, string>
 
 /** Report one job and shortest structural witnesses to unresolved or non-successful ancestors. */
 let trace: (JSON.t, string) => result<JSON.t, string>
+
+/** Render the selected job and the same structural witnesses in terminal-readable groups. */
+let traceText: (JSON.t, string) => result<string, string>

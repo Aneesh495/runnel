@@ -104,3 +104,10 @@ breadth-first order. A successful intermediate job does not erase evidence
 farther upstream. A path describes graph structure, not a claim that one job
 caused another's outcome. The command validates the entire graph and exits 2
 without writing a report if the snapshot or selected ID is invalid.
+
+For a terminal report, use `runnel trace --text SNAPSHOT.json JOB_ID`. The
+first line gives the selected job's observation and direct gate. Separate
+sections list recorded non-success and unfinished evidence, with paths shown
+as quoted job IDs joined by ` -> `. The text and JSON formats use the same
+validated report and preserve witness order. Nothing is reported as failed
+or skipped unless the saved snapshot records it.
