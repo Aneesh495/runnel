@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import * as actions from "../src/ActionsImport.res.mjs";
 import {compare, compareText, explain, explainText, trace, traceText} from "../src/Snapshot.res.mjs";
@@ -8,12 +9,15 @@ import {compare, compareText, explain, explainText, trace, traceText} from "../s
 const terminalSafe = text => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
   char => char === "\n" ? char : `\\u{${char.codePointAt(0).toString(16)}}`);
 
-function readSnapshot(file) {
+function readSnapshot(file, expectedDigest) {
   let bytes;
   try {
     bytes = readFileSync(file);
   } catch (error) {
     return {error: `cannot read snapshot (${error.code ?? "I/O error"})`};
+  }
+  if (expectedDigest !== undefined && sha256(bytes) !== expectedDigest) {
+    return {error: "digest mismatch", digestMismatch: true};
   }
   let text;
   try {
@@ -22,7 +26,7 @@ function readSnapshot(file) {
     return {error: "snapshot is not valid UTF-8"};
   }
   try {
-    return {value: JSON.parse(text)};
+    return {value: JSON.parse(text), bytes};
   } catch {
     return {error: "invalid JSON in snapshot"};
   }
@@ -39,19 +43,79 @@ function print(report, textMode = false) {
   return 0;
 }
 
-function readCapture([mapFile, ...pageFiles]) {
-  const map = readSnapshot(mapFile);
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+const isDigest = value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+const positiveInteger = value => Number.isSafeInteger(value) && value > 0;
+const numberFromArgument = text => /^[1-9][0-9]*$/.test(text) ? Number(text) : NaN;
+
+function readCapture([mapFile, ...pageFiles], manifest = null, recordDigests = false) {
+  if (manifest && manifest.page_sha256.length !== pageFiles.length) {
+    return {error: `manifest lists ${manifest.page_sha256.length} pages, got ${pageFiles.length}`};
+  }
+  const map = readSnapshot(mapFile, manifest?.mapping_sha256);
+  if (map.digestMismatch) return {error: "digest mismatch for mapping"};
   if (map.error) return {error: `mapping: ${map.error}`};
+  if (manifest && map.value?.run_id !== manifest.run_id) {
+    return {error: "manifest run ID does not match the mapping"};
+  }
   const pages = [];
+  const pageDigests = [];
   for (const [i, file] of pageFiles.entries()) {
-    const page = readSnapshot(file);
+    const page = readSnapshot(file, manifest?.page_sha256[i]);
+    if (page.digestMismatch) return {error: `digest mismatch for page ${i + 1}`};
     if (page.error) return {error: `page ${i + 1}: ${page.error}`};
     pages.push(page.value);
+    if (recordDigests) pageDigests.push(sha256(page.bytes));
   }
-  return {map: map.value, pages};
+  return {
+    map: map.value,
+    pages,
+    mappingDigest: recordDigests ? sha256(map.bytes) : undefined,
+    pageDigests,
+  };
+}
+
+function readManifest(file) {
+  const record = readSnapshot(file);
+  if (record.error) return {error: `manifest: ${record.error}`};
+  const value = record.value;
+  if (value && Number.isInteger(value.version) && value.version !== 1) {
+    return {error: "unsupported capture manifest version"};
+  }
+  if (!value || value.version !== 1 || !positiveInteger(value.run_id) ||
+      !positiveInteger(value.attempt) || !isDigest(value.mapping_sha256) ||
+      !Array.isArray(value.page_sha256) || !value.page_sha256.length ||
+      !value.page_sha256.every(isDigest)) {
+    return {error: "invalid capture manifest"};
+  }
+  return {value};
 }
 
 function main(args) {
+  if (args[0] === "record-actions" && args.length >= 5) {
+    const runId = numberFromArgument(args[1]);
+    if (!positiveInteger(runId)) return fail("run ID must be a positive safe integer", true);
+    const attempt = numberFromArgument(args[2]);
+    if (!positiveInteger(attempt)) return fail("attempt must be a positive safe integer", true);
+    const capture = readCapture(args.slice(3), null, true);
+    if (capture.error) return fail(capture.error, true);
+    if (capture.map?.run_id !== runId) return fail("run ID does not match the mapping", true);
+    const result = actions.run(capture.map, capture.pages);
+    if (result.TAG === "Error") return fail(result._0, true);
+    process.stdout.write(JSON.stringify({
+      version: 1, run_id: runId, attempt,
+      mapping_sha256: capture.mappingDigest, page_sha256: capture.pageDigests,
+    }, null, 2) + "\n");
+    return 0;
+  }
+  if (args[0] === "import-recorded-actions" && args.length >= 4) {
+    const manifest = readManifest(args[1]);
+    if (manifest.error) return fail(manifest.error, true);
+    const capture = readCapture(args.slice(2), manifest.value);
+    if (capture.error) return fail(capture.error, true);
+    const result = actions.run(capture.map, capture.pages);
+    return result.TAG === "Error" ? fail(result._0, true) : print(result);
+  }
   if (args[0] === "import-actions" && args.length >= 3) {
     const capture = readCapture(args.slice(1));
     if (capture.error) return fail(capture.error, true);
@@ -99,7 +163,7 @@ function main(args) {
     const report = render(snapshot.value, args[traceTextMode ? 3 : 2]);
     return report.TAG === "Error" ? fail(report._0, true) : print(report, traceTextMode);
   }
-  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...] | runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE...");
+  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...] | runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE... | runnel record-actions RUN_ID ATTEMPT MAP PAGE... | runnel import-recorded-actions MANIFEST MAP PAGE...");
   return 64;
 }
 

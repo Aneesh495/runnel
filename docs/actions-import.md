@@ -54,3 +54,30 @@ A completed row with conclusion `skipped` is an observation. An absent row is
 not. Runnel returns exit code 2 and no report on these errors; it never
 substitutes an old attempt's result. Matching the advertised count alone does
 not prove capture provenance.
+
+## Record an attempt for later verification
+
+To catch an accidental edit or page mix-up after exporting, record the run ID
+and attempt number you used in the GitHub API request:
+
+```sh
+node bin/runnel.mjs record-actions 750001 1 examples/actions/map.json \\
+  examples/actions/page-1.json examples/actions/page-2.json > attempt-1.json
+node bin/runnel.mjs import-recorded-actions attempt-1.json examples/actions/map.json \\
+  examples/actions/page-1.json examples/actions/page-2.json > capture.json
+```
+
+The version-1 manifest stores the supplied IDs and SHA-256 digests of the
+original mapping and page bytes, in the order passed. It does not store file
+paths. Files can move or be renamed, but supply pages in the original order;
+even reformatting a JSON file changes its digest. Recording validates the
+capture with the ordinary importer before writing the manifest. Importing
+verifies the bytes it actually parses, then emits the same snapshot as
+`import-actions`. A mismatch yields a diagnostic and no snapshot.
+
+The attempt number is your record of what you fetched, not a claim Runnel can
+verify offline. A manifest cannot prove the response came from GitHub, detect
+a mix-up that was already present when recording if it otherwise passes
+import validation, or protect against someone replacing both the manifest
+and the files. Keep the original manifest separately if you need a stable
+reference. The legacy import and comparison commands still take raw pages.
