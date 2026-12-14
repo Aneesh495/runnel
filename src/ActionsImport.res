@@ -70,7 +70,7 @@ let decodeObservation = (fields, path): observed => {
   {status, conclusion, snapshot}
 }
 
-let run = (mapping, pages) => {
+let decodeCapture = (mapping, pages) => {
   try {
     let map = decodeObject(mapping, "map")
     allowed(map, ["version", "run_id", "jobs"], "map")
@@ -147,8 +147,32 @@ let run = (mapping, pages) => {
       ])
     )
     let snapshot = obj([("version", JSON.Encode.int(1)), ("jobs", JSON.Encode.array(rows))])
-    Snapshot.validate(snapshot)->Result.map(() => snapshot)
+    Snapshot.validate(snapshot)->Result.map(() => (runId, snapshot))
   } catch {
   | InvalidCapture(message) => Error(message)
   }
 }
+
+let run = (mapping, pages) =>
+  decodeCapture(mapping, pages)->Result.map(((_, snapshot)) => snapshot)
+
+let compareAttempts = (beforeMap, beforePages, afterMap, afterPages, render) =>
+  switch decodeCapture(beforeMap, beforePages) {
+  | Error(message) => Error("before: " ++ message)
+  | Ok((beforeId, before)) =>
+    switch decodeCapture(afterMap, afterPages) {
+    | Error(message) => Error("after: " ++ message)
+    | Ok((afterId, after)) =>
+      if beforeId != afterId {
+        Error("attempt comparison requires the same run_id")
+      } else {
+        render(before, after)
+      }
+    }
+  }
+
+let compare = (beforeMap, beforePages, afterMap, afterPages) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, Snapshot.compare)
+
+let compareText = (beforeMap, beforePages, afterMap, afterPages) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, Snapshot.compareText)

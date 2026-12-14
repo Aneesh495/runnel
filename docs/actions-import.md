@@ -19,3 +19,25 @@ The REST rows record jobs, but they are not a dependency graph. Provide a versio
 Every saved page needs `total_count` and `jobs`; each row needs `id`, `run_id`, `status`, and `conclusion`. Other response fields, such as names and steps, are ignored. Ignore no mapped or observed job: the mapping and unique returned IDs must match exactly. Equivalent duplicate observations are accepted, while conflicting duplicates, inconsistent totals, mismatched run IDs, unsafe numeric IDs, and invalid graphs are errors. Page, row, mapping, and dependency order do not affect the resulting snapshot.
 
 `queued`, `requested`, `pending`, and `waiting` become queued observations; `in_progress` becomes running. Completed success, failure, cancellation and skipped outcomes retain their meaning. States outside this model, including completed neutral or timed-out outcomes, are `unknown`, not inferred success or failure. The captured jobs may still change after export. Keep raw responses private if they contain names, runner details, or links that should not be shared; the importer does not emit those fields.
+
+## Compare two attempts
+
+```sh
+node bin/runnel.mjs compare-actions --text \
+  examples/actions/map.json examples/actions/page-1.json examples/actions/page-2.json \
+  -- examples/actions/retry-map.json examples/actions/retry-page.json
+```
+
+Supply a separate map and all saved pages for each attempt. Keep the Runnel
+logical IDs stable even when GitHub assigns new job IDs. The captures must
+belong to the same run and describe the same jobs, dependencies, and modeled
+gates. A partial rerun that omits a job is not comparable; don't fill its
+missing rows with observations from another attempt. Save the attempt number
+with each capture in your own notes and pass the older one first. Runnel checks
+the recorded run IDs but cannot verify the capture order or attempt numbers.
+
+The synthetic retry shows `test` recovering and `scan` finishing. The
+`publish` gate changes from blocked to ready, but no recorded `publish`
+observation changed. That is not evidence that `publish` started. Omit
+`--text` for the same versioned change report as `compare`. If the topology
+changed, you receive an error rather than a report that calls it a recovery.

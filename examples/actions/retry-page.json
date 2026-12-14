@@ -1,0 +1,37 @@
+{
+  "total_count": 4,
+  "jobs": [
+    {
+      "id": 830101,
+      "run_id": 750001,
+      "name": "Build",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": []
+    },
+    {
+      "id": 830102,
+      "run_id": 750001,
+      "name": "Unit tests",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": []
+    },
+    {
+      "id": 830103,
+      "run_id": 750001,
+      "name": "Scan",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": []
+    },
+    {
+      "id": 830104,
+      "run_id": 750001,
+      "name": "Publish",
+      "status": "queued",
+      "conclusion": null,
+      "steps": []
+    }
+  ]
+}
