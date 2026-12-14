@@ -108,3 +108,46 @@ envelope with `declared_attempts` (`run_id`, `before`, `after`) and the
 ordinary report under `comparison`. The observed outcomes and inferred gates
 inside that report have the same meaning as before. The manifests are not
 provider attestations, and the raw commands still produce the same output.
+
+## Walk through a two-page export offline
+
+The `examples/actions/matrix/` fixture keeps the shape and outcomes of two
+pages from one completed public run attempt, but replaces the numeric IDs
+and drops names, URLs, timestamps, runner fields, and steps. Both entries
+were expansions of the same matrix job, with no `needs` between them. The
+recorded macOS failure does not prove why GitHub cancelled the Linux job.
+
+For your own public run, fetch from the attempt-specific endpoint. For
+example, use a small page size to exercise pagination:
+
+```sh
+repo=OWNER/REPO
+run=RUN_ID
+attempt=1
+endpoint="https://api.github.com/repos/$repo/actions/runs/$run/attempts/$attempt/jobs"
+curl -fsS -D page-1.headers "$endpoint?per_page=1&page=1" -o page-1.json
+```
+
+Follow each `Link` header's `rel="next"` URL until there is no next link.
+Keep the same endpoint, run, and attempt. Create the map from the workflow
+at the run's commit and its returned job IDs. If sharing a fixture, keep
+only `total_count` and each job's `id`, `run_id`, `status`, and
+`conclusion`. Do that before recording: the manifest must describe the
+bytes actually retained, not an earlier copy.
+
+Replay the included fixture without GitHub access, after building Runnel:
+
+```sh
+fixture=examples/actions/matrix
+node bin/runnel.mjs record-actions 750002 1 "$fixture/map.json" \
+  "$fixture/page-1.json" "$fixture/page-2.json" > matrix-manifest.json
+node bin/runnel.mjs import-recorded-actions matrix-manifest.json "$fixture/map.json" \
+  "$fixture/page-1.json" "$fixture/page-2.json" > matrix-snapshot.json
+node bin/runnel.mjs trace --text matrix-snapshot.json linux
+```
+
+The snapshot contains Linux `cancelled` and macOS `failure`, both as
+observations. Leaving page 2 out of the recording command fails instead of
+turning a missing row into a skipped job. This fixture preserves one
+attempt, so there is no retry comparison to infer from it. Use the two
+captures in the preceding example to try the comparison command.
