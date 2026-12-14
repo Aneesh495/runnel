@@ -15,3 +15,6 @@ let trace: (JSON.t, string) => result<JSON.t, string>
 
 /** Render the selected job and the same structural witnesses in terminal-readable groups. */
 let traceText: (JSON.t, string) => result<string, string>
+
+/** Validate snapshot structure and topology without generating a report. */
+let validate: JSON.t => result<unit, string>

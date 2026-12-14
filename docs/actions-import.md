@@ -1,0 +1,21 @@
+# Import saved GitHub Actions jobs
+
+Runnel reads JSON files, not GitHub credentials or URLs. Use saved response bodies from [List jobs for a workflow run attempt](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt). Save every page from **one run attempt**. Capture pages together, preferably after the run stops changing. The response does not reliably identify the attempt, so the offline importer cannot independently prove that the caller used the same attempt. Don't combine pages from reruns or use a list that includes all attempts.
+
+Run the synthetic example after `npm run build`:
+
+```sh
+node bin/runnel.mjs import-actions examples/actions/map.json \
+  examples/actions/page-1.json examples/actions/page-2.json > capture.json
+node bin/runnel.mjs trace --text capture.json publish
+```
+
+The trace reports a failed test and a scan still running. It does not claim either was the historical reason a job ran or didn't run.
+
+## Mapping
+
+The REST rows record jobs, but they are not a dependency graph. Provide a version-1 map containing a numeric `run_id` and a `jobs` array. Each entry maps one numeric Actions `job_id` to a stable Runnel `id`, a `needs` array of stable IDs, and a `condition` of `all-succeeded` or `all-settled`. Copy dependencies from the workflow or its reviewed expansion; names alone are not IDs. Assign individual stable IDs for matrix jobs. Runnel models these two gates, not arbitrary workflow expressions or platform scheduling.
+
+Every saved page needs `total_count` and `jobs`; each row needs `id`, `run_id`, `status`, and `conclusion`. Other response fields, such as names and steps, are ignored. Ignore no mapped or observed job: the mapping and unique returned IDs must match exactly. Equivalent duplicate observations are accepted, while conflicting duplicates, inconsistent totals, mismatched run IDs, unsafe numeric IDs, and invalid graphs are errors. Page, row, mapping, and dependency order do not affect the resulting snapshot.
+
+`queued`, `requested`, `pending`, and `waiting` become queued observations; `in_progress` becomes running. Completed success, failure, cancellation and skipped outcomes retain their meaning. States outside this model, including completed neutral or timed-out outcomes, are `unknown`, not inferred success or failure. The captured jobs may still change after export. Keep raw responses private if they contain names, runner details, or links that should not be shared; the importer does not emit those fields.

@@ -162,6 +162,8 @@ let decodeGraph = value =>
     }
   }
 
+let validate = value => decodeGraph(value)->Result.map(_ => ())
+
 let explainRows = value => decodeGraph(value)->Result.map(Analysis.explain)
 
 type delta = {

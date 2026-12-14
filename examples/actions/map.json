@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "run_id": 750001,
+  "jobs": [
+    {
+      "job_id": 830001,
+      "id": "build",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830002,
+      "id": "test",
+      "needs": [
+        "build"
+      ],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830003,
+      "id": "scan",
+      "needs": [
+        "build"
+      ],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830004,
+      "id": "publish",
+      "needs": [
+        "scan",
+        "test"
+      ],
+      "condition": "all-succeeded"
+    }
+  ]
+}
