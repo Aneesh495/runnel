@@ -12,6 +12,7 @@ both the known blockers and the prerequisites still waiting on evidence.
 ```sh
 npm ci --ignore-scripts
 npm test
+npm run demo
 ```
 
 Use Node.js 24. The ReScript compiler is pinned in the lockfile. The test cases
