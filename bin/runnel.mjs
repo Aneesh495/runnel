@@ -91,6 +91,12 @@ function readManifest(file) {
   return {value};
 }
 
+function readRecordedCapture([manifestFile, ...captureFiles]) {
+  const manifest = readManifest(manifestFile);
+  if (manifest.error) return manifest;
+  return {...readCapture(captureFiles, manifest.value), manifest: manifest.value};
+}
+
 function main(args) {
   if (args[0] === "record-actions" && args.length >= 5) {
     const runId = numberFromArgument(args[1]);
@@ -109,9 +115,7 @@ function main(args) {
     return 0;
   }
   if (args[0] === "import-recorded-actions" && args.length >= 4) {
-    const manifest = readManifest(args[1]);
-    if (manifest.error) return fail(manifest.error, true);
-    const capture = readCapture(args.slice(2), manifest.value);
+    const capture = readRecordedCapture(args.slice(1));
     if (capture.error) return fail(capture.error, true);
     const result = actions.run(capture.map, capture.pages);
     return result.TAG === "Error" ? fail(result._0, true) : print(result);
@@ -122,22 +126,45 @@ function main(args) {
     const result = actions.run(capture.map, capture.pages);
     return result.TAG === "Error" ? fail(result._0, true) : print(result);
   }
-  if (args[0] === "compare-actions") {
+  if (args[0] === "compare-actions" || args[0] === "compare-recorded-actions") {
+    const recorded = args[0] === "compare-recorded-actions";
     const textMode = args[1] === "--text";
     const files = args.slice(textMode ? 2 : 1);
     const split = files.indexOf("--");
-    if (split < 2 || files.length - split < 3 || split !== files.lastIndexOf("--") ||
-        files.includes("--text")) {
-      console.error("usage: runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE...");
+    const minimum = recorded ? 3 : 2;
+    if (split < minimum || files.length - split - 1 < minimum ||
+        split !== files.lastIndexOf("--") || files.includes("--text")) {
+      const manifest = recorded ? "BEFORE_MANIFEST " : "";
+      const afterManifest = recorded ? "AFTER_MANIFEST " : "";
+      console.error(`usage: runnel ${args[0]} [--text] ${manifest}BEFORE_MAP BEFORE_PAGE... -- ${afterManifest}AFTER_MAP AFTER_PAGE...`);
       return 64;
     }
-    const before = readCapture(files.slice(0, split));
+    const read = recorded ? readRecordedCapture : readCapture;
+    const before = read(files.slice(0, split));
     if (before.error) return fail(`before: ${before.error}`, true);
-    const after = readCapture(files.slice(split + 1));
+    const after = read(files.slice(split + 1));
     if (after.error) return fail(`after: ${after.error}`, true);
+    let declaration;
+    if (recorded) {
+      const earlier = before.manifest;
+      const later = after.manifest;
+      if (earlier.run_id !== later.run_id) {
+        return fail(`declared run IDs differ: ${earlier.run_id} vs ${later.run_id}`, true);
+      }
+      if (earlier.attempt >= later.attempt) {
+        return fail(`declared before attempt ${earlier.attempt} must precede after attempt ${later.attempt}`, true);
+      }
+      declaration = {run_id: earlier.run_id, before: earlier.attempt, after: later.attempt};
+    }
     const render = textMode ? actions.compareText : actions.compare;
     const result = render(before.map, before.pages, after.map, after.pages);
-    return result.TAG === "Error" ? fail(result._0, true) : print(result, textMode);
+    if (result.TAG === "Error") return fail(result._0, true);
+    if (!recorded) return print(result, textMode);
+    if (textMode) {
+      const heading = `Run ${declaration.run_id}: declared attempts ${declaration.before} -> ${declaration.after} (not independently verified)`;
+      return print({TAG: "Ok", _0: heading + "\n\n" + result._0}, true);
+    }
+    return print({TAG: "Ok", _0: {version: 1, declared_attempts: declaration, comparison: result._0}});
   }
   const textMode = args.length === 3 && args[1] === "--text";
   if (args[0] === "explain" && (textMode || (args.length === 2 && args[1] !== "--text"))) {
@@ -163,7 +190,7 @@ function main(args) {
     const report = render(snapshot.value, args[traceTextMode ? 3 : 2]);
     return report.TAG === "Error" ? fail(report._0, true) : print(report, traceTextMode);
   }
-  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...] | runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE... | runnel record-actions RUN_ID ATTEMPT MAP PAGE... | runnel import-recorded-actions MANIFEST MAP PAGE...");
+  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...] | runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE... | runnel record-actions RUN_ID ATTEMPT MAP PAGE... | runnel import-recorded-actions MANIFEST MAP PAGE... | runnel compare-recorded-actions [--text] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...");
   return 64;
 }
 
