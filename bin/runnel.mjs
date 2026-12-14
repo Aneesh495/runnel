@@ -1,50 +1,59 @@
 #!/usr/bin/env node
 import {readFileSync} from "node:fs";
-import {explain, explainText} from "../src/Snapshot.res.mjs";
+import {compare, explain, explainText} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
 // from job IDs before writing into a terminal. Only report row breaks survive.
 const terminalSafe = text => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
   char => char === "\n" ? char : `\\u{${char.codePointAt(0).toString(16)}}`);
 
-function main(args) {
-  const textMode = args.length === 3 && args[1] === "--text";
-  if (args[0] !== "explain" || (!textMode && (args.length !== 2 || args[1] === "--text"))) {
-    console.error("usage: runnel explain [--text] SNAPSHOT.json");
-    return 64;
-  }
-
+function readSnapshot(file) {
   let bytes;
   try {
-    bytes = readFileSync(args[textMode ? 2 : 1]);
+    bytes = readFileSync(file);
   } catch (error) {
-    console.error(`runnel: cannot read snapshot (${error.code ?? "I/O error"})`);
-    return 2;
+    return {error: `cannot read snapshot (${error.code ?? "I/O error"})`};
   }
-
   let text;
   try {
     text = new TextDecoder("utf-8", {fatal: true}).decode(bytes);
   } catch {
-    console.error("runnel: snapshot is not valid UTF-8");
-    return 2;
+    return {error: "snapshot is not valid UTF-8"};
   }
-
-  let snapshot;
   try {
-    snapshot = JSON.parse(text);
+    return {value: JSON.parse(text)};
   } catch {
-    console.error("runnel: invalid JSON in snapshot");
-    return 2;
+    return {error: "invalid JSON in snapshot"};
   }
+}
 
-  const report = textMode ? explainText(snapshot) : explain(snapshot);
-  if (report.TAG === "Error") {
-    console.error(`runnel: ${textMode ? terminalSafe(report._0) : report._0}`);
-    return 2;
-  }
+function fail(message, textMode = false) {
+  console.error(`runnel: ${textMode ? terminalSafe(message) : message}`);
+  return 2;
+}
+
+function print(report, textMode = false) {
+  if (report.TAG === "Error") return fail(report._0, textMode);
   process.stdout.write((textMode ? terminalSafe(report._0) : JSON.stringify(report._0, null, 2)) + "\n");
   return 0;
+}
+
+function main(args) {
+  const textMode = args.length === 3 && args[1] === "--text";
+  if (args[0] === "explain" && (textMode || (args.length === 2 && args[1] !== "--text"))) {
+    const snapshot = readSnapshot(args[textMode ? 2 : 1]);
+    if (snapshot.error) return fail(snapshot.error, textMode);
+    return print(textMode ? explainText(snapshot.value) : explain(snapshot.value), textMode);
+  }
+  if (args[0] === "compare" && args.length === 3 && !args.slice(1).includes("--text")) {
+    const before = readSnapshot(args[1]);
+    if (before.error) return fail(`before: ${before.error}`);
+    const after = readSnapshot(args[2]);
+    if (after.error) return fail(`after: ${after.error}`);
+    return print(compare(before.value, after.value));
+  }
+  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare BEFORE.json AFTER.json");
+  return 64;
 }
 
 process.exitCode = main(process.argv.slice(2));

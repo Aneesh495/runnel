@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "jobs": [
+    {"id": "archive", "needs": ["publish"], "condition": "all-settled", "observation": "unknown"},
+    {"id": "publish", "needs": ["test", "scan"], "condition": "all-succeeded", "observation": "unknown"},
+    {"id": "scan", "needs": [], "condition": "all-succeeded", "observation": "success"},
+    {"id": "test", "needs": [], "condition": "all-succeeded", "observation": "success"}
+  ]
+}

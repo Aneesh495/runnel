@@ -3,3 +3,6 @@ let explain: JSON.t => result<JSON.t, string>
 
 /** Render the same validated report for a human reader. */
 let explainText: JSON.t => result<string, string>
+
+/** Compare recorded facts and derived gates for two saved graphs with equal topology. */
+let compare: (JSON.t, JSON.t) => result<JSON.t, string>
