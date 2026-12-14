@@ -59,3 +59,21 @@ See [the capture format and example](docs/actions-import.md).
 Use `compare-actions` to compare two saved attempts of one run, even when
 provider job IDs change. It refuses mismatched topology and keeps recorded
 recovery separate from a downstream job merely becoming ready.
+
+### Try the local package
+
+`npm run test:package` builds and tests an npm tarball in a fresh temporary
+directory. It installs the compiled tool and its pinned ReScript runtime
+offline, then runs the installed command without the compiler or source tree.
+
+To try the package yourself with Node.js 24, run `npm ci --ignore-scripts`
+and `npm pack` from this checkout. Then, in a separate working directory:
+
+```sh
+npm install --ignore-scripts /path/to/runnel/runnel-0.1.0.tgz
+./node_modules/.bin/runnel trace --text /path/to/runnel/examples/interrupted.json archive
+```
+
+The tarball contains the CLI and its compiled modules. The source checkout
+contains the examples and development docs. This is a local package, not a
+published npm release.
