@@ -140,7 +140,7 @@ let encodeReport = (row: Analysis.report) =>
     ("gate", encodeGate(row.gate)),
   ])
 
-let explain = value =>
+let explainRows = value =>
   switch strictObject(value, "snapshot", ["version", "jobs"]) {
   | Error(message) => Error(message)
   | Ok(root) =>
@@ -154,12 +154,46 @@ let explain = value =>
         | Ok(jobs) =>
           switch Graph.validate(jobs) {
           | Error(issue) => Error(graphMessage(issue))
-          | Ok(graph) =>
-            let reports = Analysis.explain(graph)->Array.map(encodeReport)
-            Ok(obj([("version", JSON.Encode.int(1)), ("jobs", JSON.Encode.array(reports))]))
+          | Ok(graph) => Ok(Analysis.explain(graph))
           }
         }
       }
     | _ => Error("snapshot.version: expected the number 1")
     }
   }
+
+let explain = value =>
+  explainRows(value)->Result.map(rows => {
+    let reports = rows->Array.map(encodeReport)
+    obj([("version", JSON.Encode.int(1)), ("jobs", JSON.Encode.array(reports))])
+  })
+
+let quotedIds = ids => ids->Array.map(quote)->Array.join(", ")
+
+let renderGate = (gate: Gate.readiness) =>
+  switch gate {
+  | Ready => "ready"
+  | Waiting(awaiting) => "waiting for " ++ quotedIds(awaiting)
+  | Blocked({by, awaiting}) =>
+    let blockers = by->Array.map((blocker: Gate.blocker) =>
+      quote(blocker.id) ++ " (" ++ conclusionName(blocker.conclusion) ++ ")"
+    )
+    let pending = if awaiting->Array.length == 0 {
+      ""
+    } else {
+      "; awaiting " ++ quotedIds(awaiting)
+    }
+    "blocked by " ++ blockers->Array.join(", ") ++ pending
+  }
+
+let explainText = value =>
+  explainRows(value)->Result.map(rows => {
+    if rows->Array.length == 0 {
+      "No jobs in snapshot."
+    } else {
+      rows->Array.map((row: Analysis.report) =>
+        quote(row.id) ++ ": observed " ++ observationName(row.observation) ++
+        "; gate " ++ renderGate(row.gate)
+      )->Array.join("\n")
+    }
+  })

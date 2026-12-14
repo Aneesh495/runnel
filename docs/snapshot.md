@@ -12,6 +12,24 @@ and is also awaiting `scan`. Its recorded observation remains `unknown`.
 That is why `archive` is still waiting for recorded evidence from `publish`,
 even though its upstream gate is already blocked.
 
+For a terminal, add `--text` before the snapshot path:
+
+```sh
+node bin/runnel.mjs explain --text examples/interrupted.json
+```
+
+```text
+"scan": observed running; gate ready
+"test": observed failure; gate ready
+"publish": observed unknown; gate blocked by "test" (failure); awaiting "scan"
+"archive": observed unknown; gate waiting for "publish"
+```
+
+The text form keeps the same canonical order and always separates the
+recorded observation from the inferred gate. Job IDs are quoted and terminal
+control characters are escaped. The default JSON is unchanged and remains the
+versioned interface for scripts.
+
 ## Version 1 input
 
 The UTF-8 JSON object has exactly two fields: numeric `version` (currently 1)
