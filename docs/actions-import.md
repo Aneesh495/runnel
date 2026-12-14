@@ -41,3 +41,16 @@ The synthetic retry shows `test` recovering and `scan` finishing. The
 observation changed. That is not evidence that `publish` started. Omit
 `--text` for the same versioned change report as `compare`. If the topology
 changed, you receive an error rather than a report that calls it a recovery.
+
+## Diagnose an incomplete capture
+
+| What Runnel reports | What to check |
+| --- | --- |
+| Fewer unique rows than the advertised total | Re-export every page from the same attempt. A short export is not evidence about any individual job. |
+| More unique rows than the advertised total | Re-export one coherent attempt. Adding another page will not fix it. |
+| A mapped job is missing, but the count matches | Check the named logical job and its numeric ID against the attempt. A partial rerun or an old map may leave a job without a row. |
+
+A completed row with conclusion `skipped` is an observation. An absent row is
+not. Runnel returns exit code 2 and no report on these errors; it never
+substitutes an old attempt's result. Matching the advertised count alone does
+not prove capture provenance.
