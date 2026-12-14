@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {readFileSync} from "node:fs";
+import {run as importActions} from "../src/ActionsImport.res.mjs";
 import {compare, compareText, explain, explainText, trace, traceText} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
@@ -39,6 +40,18 @@ function print(report, textMode = false) {
 }
 
 function main(args) {
+  if (args[0] === "import-actions" && args.length >= 3) {
+    const map = readSnapshot(args[1]);
+    if (map.error) return fail(`mapping: ${map.error}`, true);
+    const pages = [];
+    for (let i = 2; i < args.length; i++) {
+      const page = readSnapshot(args[i]);
+      if (page.error) return fail(`page ${i - 1}: ${page.error}`, true);
+      pages.push(page.value);
+    }
+    const result = importActions(map.value, pages);
+    return result.TAG === "Error" ? fail(result._0, true) : print(result);
+  }
   const textMode = args.length === 3 && args[1] === "--text";
   if (args[0] === "explain" && (textMode || (args.length === 2 && args[1] !== "--text"))) {
     const snapshot = readSnapshot(args[textMode ? 2 : 1]);
@@ -63,7 +76,7 @@ function main(args) {
     const report = render(snapshot.value, args[traceTextMode ? 3 : 2]);
     return report.TAG === "Error" ? fail(report._0, true) : print(report, traceTextMode);
   }
-  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel trace [--text] SNAPSHOT.json JOB_ID");
+  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...]");
   return 64;
 }
 

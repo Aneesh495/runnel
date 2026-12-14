@@ -1,0 +1,154 @@
+exception InvalidCapture(string)
+
+let fail = message => throw(InvalidCapture(message))
+let require = (condition, message) => if !condition { fail(message) }
+let encoded = JSON.Encode.string
+let obj = entries => JSON.Encode.object(Dict.fromArray(entries))
+let quote = text => JSON.stringify(encoded(text))
+let location = (path, index) => path ++ "[" ++ Int.toString(index) ++ "]"
+
+@val @scope("Number")
+external safeInteger: float => bool = "isSafeInteger"
+
+let decodeObject = (value, path) =>
+  switch JSON.Decode.object(value) {
+  | Some(fields) => fields
+  | None => fail(path ++ ": expected an object")
+  }
+
+let allowed = (fields, keys, path) =>
+  fields->Dict.keysToArray->Array.forEach(key =>
+    require(keys->Array.includes(key), path ++ ": unexpected field " ++ quote(key))
+  )
+
+let pick = (o, key, path) =>
+  switch Dict.get(o, key) {
+  | Some(value) => value
+  | None => fail(path ++ "." ++ key ++ ": missing field")
+  }
+
+let number = (o, key, path, minimum) =>
+  switch JSON.Decode.float(pick(o, key, path)) {
+  | Some(n) if safeInteger(n) && n >= minimum => n
+  | _ => fail(path ++ "." ++ key ++ ": expected a safe integer in range")
+  }
+
+let array = (value, path) =>
+  switch JSON.Decode.array(value) {
+  | Some(items) => items
+  | None => fail(path ++ ": expected an array")
+  }
+
+let string = (value, path) =>
+  switch JSON.Decode.string(value) {
+  | Some(s) if s != "" => s
+  | _ => fail(path ++ ": expected a nonempty string")
+  }
+
+let integerKey = value => JSON.stringify(JSON.Encode.float(value))
+
+type observed = {status: string, conclusion: option<string>, snapshot: string}
+
+let decodeObservation = (fields, path): observed => {
+  let status = string(pick(fields, "status", path), path ++ ".status")
+  let conclusionValue = pick(fields, "conclusion", path)
+  let conclusion = if JSON.stringify(conclusionValue) == "null" {
+    None
+  } else {
+    Some(string(conclusionValue, path ++ ".conclusion"))
+  }
+  let snapshot = switch (status, conclusion) {
+  | ("requested" | "queued" | "pending" | "waiting", None) => "queued"
+  | ("in_progress", None) => "running"
+  | ("completed", Some(("success" | "failure" | "cancelled" | "skipped") as conclusion)) =>
+    conclusion
+  | ("completed", Some(_)) => "unknown"
+  | ("completed", None) => fail(path ++ ".conclusion: completed job needs a conclusion")
+  | (_, Some(_)) => fail(path ++ ".conclusion: conclusion must be null before completion")
+  | (_, None) => "unknown"
+  }
+  {status, conclusion, snapshot}
+}
+
+let run = (mapping, pages) => {
+  try {
+    let map = decodeObject(mapping, "map")
+    allowed(map, ["version", "run_id", "jobs"], "map")
+    require(number(map, "version", "map", 1.0) == 1.0, "map.version: expected 1")
+    let runId = number(map, "run_id", "map", 1.0)
+    let definitions = array(pick(map, "jobs", "map"), "map.jobs")
+    let observations = Belt.MutableMap.String.make()
+    let mappings = Belt.MutableSet.String.make()
+    let expected = ref(None)
+    require(pages->Array.length != 0, "expected at least one page")
+
+    pages->Array.forEachWithIndex((page, pageIndex) => {
+      let pagePath = location("pages", pageIndex)
+      let root = decodeObject(page, pagePath)
+      let count = number(root, "total_count", pagePath, 0.0)
+      switch expected.contents {
+      | Some(total) => require(total == count, pagePath ++ ": inconsistent total_count")
+      | None => expected.contents = Some(count)
+      }
+      array(pick(root, "jobs", pagePath), pagePath ++ ".jobs")->Array.forEachWithIndex(
+        (job, jobIndex) => {
+          let path = location(pagePath ++ ".jobs", jobIndex)
+          let fields = decodeObject(job, path)
+          let key = integerKey(number(fields, "id", path, 1.0))
+          require(number(fields, "run_id", path, 1.0) == runId, path ++ ": run_id does not match map.run_id")
+          let current = decodeObservation(fields, path)
+          switch observations->Belt.MutableMap.String.get(key) {
+          | Some(previous) =>
+            require(previous == current, path ++ ": conflicting observations for job " ++ key)
+          | None => observations->Belt.MutableMap.String.set(key, current)
+          }
+        },
+      )
+    })
+
+    let actual = observations->Belt.MutableMap.String.size
+    switch expected.contents {
+    | Some(size) =>
+      require(
+        size == Int.toFloat(actual),
+        "expected " ++ integerKey(size) ++ " unique observations, found " ++ Int.toString(actual),
+      )
+    | None => fail("expected at least one page")
+    }
+
+    let jobs = definitions->Array.mapWithIndex((value, index) => {
+      let path = location("map.jobs", index)
+      let fields = decodeObject(value, path)
+      allowed(fields, ["job_id", "id", "needs", "condition"], path)
+      let key = integerKey(number(fields, "job_id", path, 1.0))
+      require(!(mappings->Belt.MutableSet.String.has(key)), path ++ ": duplicate mapped job_id " ++ key)
+      mappings->Belt.MutableSet.String.add(key)
+      let id = string(pick(fields, "id", path), path ++ ".id")
+      let state = switch observations->Belt.MutableMap.String.get(key) {
+      | Some(current) => current.snapshot
+      | None => fail(path ++ ": missing observation for job " ++ key)
+      }
+      let needs = array(pick(fields, "needs", path), path ++ ".needs")
+        ->Array.mapWithIndex((value, index) => string(value, location(path ++ ".needs", index)))
+      let condition = string(pick(fields, "condition", path), path ++ ".condition")
+      (id, needs, condition, state)
+    })
+    observations->Belt.MutableMap.String.forEach((key, _) =>
+      require(mappings->Belt.MutableSet.String.has(key), "no mapping for observed job " ++ key)
+    )
+    let rows = jobs->Belt.SortArray.stableSortBy(((left, _, _, _), (right, _, _, _)) =>
+      left < right ? -1 : left > right ? 1 : 0
+    )->Array.map(((id, needs, condition, state)) =>
+      obj([
+        ("id", encoded(id)),
+        ("needs", JSON.Encode.stringArray(needs->Belt.SortArray.String.stableSort)),
+        ("condition", encoded(condition)),
+        ("observation", encoded(state)),
+      ])
+    )
+    let snapshot = obj([("version", JSON.Encode.int(1)), ("jobs", JSON.Encode.array(rows))])
+    Snapshot.validate(snapshot)->Result.map(() => snapshot)
+  } catch {
+  | InvalidCapture(message) => Error(message)
+  }
+}

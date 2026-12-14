@@ -1,0 +1,29 @@
+{
+  "total_count": 4,
+  "jobs": [
+    {
+      "id": 830001,
+      "run_id": 750001,
+      "name": "Build",
+      "status": "completed",
+      "conclusion": "success",
+      "steps": []
+    },
+    {
+      "id": 830002,
+      "run_id": 750001,
+      "name": "Unit tests",
+      "status": "completed",
+      "conclusion": "failure",
+      "steps": []
+    },
+    {
+      "id": 830003,
+      "run_id": 750001,
+      "name": "Scan",
+      "status": "in_progress",
+      "conclusion": null,
+      "steps": []
+    }
+  ]
+}

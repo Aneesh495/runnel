@@ -49,3 +49,9 @@ The current model accepts explicit all-success and all-settled gates. It is not
 a workflow engine or a parser for arbitrary GitHub Actions expressions.
 It does not launch jobs, infer missing observations, or claim a job was skipped
 just because its prerequisites could have blocked it.
+
+### Replay saved GitHub Actions jobs
+
+Import complete saved REST job pages using an explicit, reviewed dependency map.
+The command is offline; it does not infer dependencies or contact GitHub.
+See [the capture format and example](docs/actions-import.md).
