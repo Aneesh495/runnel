@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import {readFileSync} from "node:fs";
-import {compare, explain, explainText} from "../src/Snapshot.res.mjs";
+import {compare, compareText, explain, explainText} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
 // from job IDs before writing into a terminal. Only report row breaks survive.
@@ -45,14 +45,17 @@ function main(args) {
     if (snapshot.error) return fail(snapshot.error, textMode);
     return print(textMode ? explainText(snapshot.value) : explain(snapshot.value), textMode);
   }
-  if (args[0] === "compare" && args.length === 3 && !args.slice(1).includes("--text")) {
-    const before = readSnapshot(args[1]);
-    if (before.error) return fail(`before: ${before.error}`);
-    const after = readSnapshot(args[2]);
-    if (after.error) return fail(`after: ${after.error}`);
-    return print(compare(before.value, after.value));
+  const comparisonTextMode = args.length === 4 && args[1] === "--text";
+  const captures = args.slice(comparisonTextMode ? 2 : 1);
+  if (args[0] === "compare" && captures.length === 2 && !captures.includes("--text")) {
+    const before = readSnapshot(captures[0]);
+    if (before.error) return fail(`before: ${before.error}`, comparisonTextMode);
+    const after = readSnapshot(captures[1]);
+    if (after.error) return fail(`after: ${after.error}`, comparisonTextMode);
+    const render = comparisonTextMode ? compareText : compare;
+    return print(render(before.value, after.value), comparisonTextMode);
   }
-  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare BEFORE.json AFTER.json");
+  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json");
   return 64;
 }
 

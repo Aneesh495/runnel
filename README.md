@@ -16,10 +16,10 @@ npm ci --ignore-scripts
 npm test
 npm run demo
 node bin/runnel.mjs explain --text examples/interrupted.json
-node bin/runnel.mjs compare examples/interrupted.json examples/recovered.json
+node bin/runnel.mjs compare --text examples/interrupted.json examples/recovered.json
 ```
 
-Omit `--text` when piping an explanation into another tool. The comparison
+Omit `--text` when piping either report into another tool. The comparison
 prints only changed recorded observations and dependency gates. Both commands
 write versioned JSON by default.
 

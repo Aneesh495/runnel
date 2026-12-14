@@ -21,7 +21,7 @@ const change = (snapshot, edits) => ({
   jobs: snapshot.jobs.map(job => ({...job, ...(edits[job.id] ?? {})})),
 });
 
-function compare(before, after) {
+function compare(before, after, {text = false} = {}) {
   const dir = mkdtempSync(join(tmpdir(), "runnel-compare-"));
   try {
     const files = [before, after].map((value, i) => {
@@ -30,7 +30,7 @@ function compare(before, after) {
         ? value : JSON.stringify(value));
       return name;
     });
-    return spawnSync(process.execPath, [cli, "compare", ...files], {encoding: "utf8"});
+    return spawnSync(process.execPath, [cli, "compare", ...(text ? ["--text"] : []), ...files], {encoding: "utf8"});
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }
@@ -127,7 +127,7 @@ test("equal graph sizes are not sufficient when a job ID differs", () => {
 test("the command needs two readable captures", () => {
   const result = spawnSync(process.execPath, [cli, "compare"], {encoding: "utf8"});
   assert.equal(result.status, 64);
-  assert.match(result.stderr, /compare BEFORE.json AFTER.json/);
+  assert.match(result.stderr, /compare (?:\[--text\] )?BEFORE\.json AFTER\.json/);
   const dir = mkdtempSync(join(tmpdir(), "runnel-missing-"));
   try {
     const present = join(dir, "present.json");
@@ -148,4 +148,62 @@ test("the documented pair records two successes and one newly ready gate", () =>
   assert.deepEqual(result.changes.map(({id}) => id), ["scan", "test", "publish"]);
   assert.equal(result.changes[2].observation, undefined);
   assert.deepEqual(result.changes[2].gate.after, {state: "ready"});
+});
+
+const compareText = (before, after) => compare(before, after, {text: true});
+
+function textOK(result) {
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  return result.stdout;
+}
+
+test("terminal comparison renders separate observation and gate lines", () => {
+  const recovered = change(graph, {
+    scan: {observation: "success"}, test: {observation: "success"},
+  });
+  assert.equal(textOK(compareText(graph, recovered)), [
+    '"scan":',
+    '  observed: running -> success',
+    '"test":',
+    '  observed: failure -> success',
+    '"publish":',
+    '  gate: blocked by "test" (failure); awaiting "scan" -> ready',
+    '',
+  ].join("\n"));
+});
+
+test("a changed blocker renders even when the gate stays blocked", () => {
+  const cancelled = change(graph, {scan: {observation: "cancelled"}});
+  assert.match(textOK(compareText(graph, cancelled)), /gate: blocked by "test" \(failure\); awaiting "scan" -> blocked by "scan" \(cancelled\), "test" \(failure\)/);
+});
+
+test("terminal comparison renders both lines for a job whose observation and gate changed", () => {
+  const recovered = change(graph, {
+    scan: {observation: "success"}, test: {observation: "success"},
+    publish: {observation: "running"},
+  });
+  assert.match(textOK(compareText(graph, recovered)), /"publish":\n  observed: unknown -> running\n  gate: blocked.* -> ready\n$/);
+});
+
+test("terminal comparison states when compatible snapshots are identical", () => {
+  const shuffled = {...graph, jobs: [...graph.jobs].reverse()};
+  assert.equal(textOK(compareText(graph, shuffled)), "No observation or gate changes.\n");
+});
+
+test("terminal comparison preserves input-scoped errors with no partial output", () => {
+  reject(compareText(graph, change(graph, {publish: {needs: ["missing"]}})),
+    /after.*publish.*missing/i);
+  reject(compareText(graph, change(graph, {publish: {condition: "all-settled"}})),
+    /publish.*condition differs/i);
+});
+
+test("terminal comparison keeps controls in job IDs off the terminal stream", () => {
+  const id = "test\nelse\u001b\u202e";
+  const before = {version: 1, jobs: [
+    {id, needs: [], condition: "all-succeeded", observation: "running"},
+  ]};
+  const output = textOK(compareText(before, change(before, {[id]: {observation: "success"}})));
+  assert.equal(output, '"test\\nelse\\u001b\\u{202e}":\n  observed: running -> success\n');
+  assert.doesNotMatch(output, /[\u001b\u202e]/);
 });

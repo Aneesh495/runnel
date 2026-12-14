@@ -164,6 +164,14 @@ let decodeGraph = value =>
 
 let explainRows = value => decodeGraph(value)->Result.map(Analysis.explain)
 
+type delta = {
+  before: Analysis.report,
+  after: Analysis.report,
+}
+
+let observationChanged = change => change.before.observation != change.after.observation
+let gateChanged = change => change.before.gate != change.after.gate
+
 let compareGraphs = (before, after) => {
   let beforeIds = Graph.order(before)
   let afterIds = Graph.order(after)
@@ -194,29 +202,17 @@ let compareGraphs = (before, after) => {
       let changes = []
       previous->Array.forEachWithIndex((beforeRow: Analysis.report, index) => {
         let afterRow = current->Belt.Array.getExn(index)
-        let fields = [("id", str(beforeRow.id))]
-        if beforeRow.observation != afterRow.observation {
-          fields->Array.push(("observation", obj([
-            ("before", str(observationName(beforeRow.observation))),
-            ("after", str(observationName(afterRow.observation))),
-          ])))
-        }
-        if beforeRow.gate != afterRow.gate {
-          fields->Array.push(("gate", obj([
-            ("before", encodeGate(beforeRow.gate)),
-            ("after", encodeGate(afterRow.gate)),
-          ])))
-        }
-        if fields->Array.length > 1 {
-          changes->Array.push(obj(fields))
+        let change = {before: beforeRow, after: afterRow}
+        if observationChanged(change) || gateChanged(change) {
+          changes->Array.push(change)
         }
       })
-      Ok(obj([("version", JSON.Encode.int(1)), ("changes", JSON.Encode.array(changes))]))
+      Ok(changes)
     }
   }
 }
 
-let compare = (before, after) =>
+let comparisonRows = (before, after) =>
   switch decodeGraph(before) {
   | Error(message) => Error("before: " ++ message)
   | Ok(beforeGraph) =>
@@ -225,6 +221,28 @@ let compare = (before, after) =>
     | Ok(afterGraph) => compareGraphs(beforeGraph, afterGraph)
     }
   }
+
+let encodeDelta = change => {
+  let fields = [("id", str(change.before.id))]
+  if observationChanged(change) {
+    fields->Array.push(("observation", obj([
+      ("before", str(observationName(change.before.observation))),
+      ("after", str(observationName(change.after.observation))),
+    ])))
+  }
+  if gateChanged(change) {
+    fields->Array.push(("gate", obj([
+      ("before", encodeGate(change.before.gate)),
+      ("after", encodeGate(change.after.gate)),
+    ])))
+  }
+  obj(fields)
+}
+
+let compare = (before, after) =>
+  comparisonRows(before, after)->Result.map(changes =>
+    obj([("version", JSON.Encode.int(1)), ("changes", JSON.Encode.array(changes->Array.map(encodeDelta)))])
+  )
 
 let explain = value =>
   explainRows(value)->Result.map(rows => {
@@ -259,5 +277,29 @@ let explainText = value =>
         quote(row.id) ++ ": observed " ++ observationName(row.observation) ++
         "; gate " ++ renderGate(row.gate)
       )->Array.join("\n")
+    }
+  })
+
+
+let compareText = (before, after) =>
+  comparisonRows(before, after)->Result.map(changes => {
+    if changes->Array.length == 0 {
+      "No observation or gate changes."
+    } else {
+      changes->Array.map(change => {
+        let lines = [quote(change.before.id) ++ ":"]
+        if observationChanged(change) {
+          lines->Array.push(
+            "  observed: " ++ observationName(change.before.observation) ++ " -> " ++
+            observationName(change.after.observation),
+          )
+        }
+        if gateChanged(change) {
+          lines->Array.push(
+            "  gate: " ++ renderGate(change.before.gate) ++ " -> " ++ renderGate(change.after.gate),
+          )
+        }
+        lines->Array.join("\n")
+      })->Array.join("\n")
     }
   })
