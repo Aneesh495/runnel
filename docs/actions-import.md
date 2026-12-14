@@ -81,3 +81,30 @@ a mix-up that was already present when recording if it otherwise passes
 import validation, or protect against someone replacing both the manifest
 and the files. Keep the original manifest separately if you need a stable
 reference. The legacy import and comparison commands still take raw pages.
+
+## Compare two recorded attempts
+
+Record both exports as above, supplying the run ID and the attempt number
+actually used for each export. Then pass the earlier capture first:
+
+```sh
+node bin/runnel.mjs record-actions 750001 3 examples/actions/retry-map.json \\
+  examples/actions/retry-page.json > attempt-3.json
+node bin/runnel.mjs compare-recorded-actions --text \\
+  attempt-1.json examples/actions/map.json examples/actions/page-1.json \\
+  examples/actions/page-2.json -- attempt-3.json examples/actions/retry-map.json \\
+  examples/actions/retry-page.json
+```
+
+The example skips attempt 2: numbers need to increase, not be consecutive.
+Both manifests must declare the same run; duplicate or descending attempt
+numbers are errors. Both groups of files are checked against their respective
+manifests before comparison. The original compatibility checks still apply:
+different dependencies or an incomplete capture yield no report.
+
+The terminal heading identifies attempt numbers as caller declarations, not
+provider observations. Without `--text`, the command returns a version-1
+envelope with `declared_attempts` (`run_id`, `before`, `after`) and the
+ordinary report under `comparison`. The observed outcomes and inferred gates
+inside that report have the same meaning as before. The manifests are not
+provider attestations, and the raw commands still produce the same output.

@@ -89,3 +89,64 @@ test("rejects unsupported manifest versions, malformed digests, and run disagree
     rejected(importRecorded(recordFile, map, ...pages), pattern);
   }
 });
+
+const retryMap = "examples/actions/retry-map.json";
+const retryPage = "examples/actions/retry-page.json";
+function pair(t, afterAttempt = "3") {
+  const create = scratch(t);
+  const beforeFile = create("before.json", accepted(record("750001", "1", map, ...pages)));
+  const afterFile = create("after.json", accepted(record("750001", afterAttempt, retryMap, retryPage)));
+  return {
+    create, beforeFile, afterFile,
+    before: [beforeFile, map, ...pages],
+    after: [afterFile, retryMap, retryPage],
+  };
+}
+
+test("recorded comparison labels declared attempts separately from unchanged observations", t => {
+  const {before, after} = pair(t);
+  const rawArgs = [map, ...pages, "--", retryMap, retryPage];
+  const json = JSON.parse(accepted(cli("compare-recorded-actions", ...before, "--", ...after)));
+  assert.deepEqual(json.declared_attempts, {run_id: 750001, before: 1, after: 3});
+  assert.equal(json.version, 1);
+  assert.deepEqual(json.comparison, JSON.parse(accepted(cli("compare-actions", ...rawArgs))));
+  const text = accepted(cli("compare-recorded-actions", "--text", ...before, "--", ...after));
+  const raw = accepted(cli("compare-actions", "--text", ...rawArgs));
+  assert.equal(text, "Run 750001: declared attempts 1 -> 3 (not independently verified)\n\n" + raw);
+});
+
+test("recorded comparison rejects reversed or duplicate declarations with no report", t => {
+  const {before, after} = pair(t);
+  rejected(cli("compare-recorded-actions", ...after, "--", ...before), /before attempt 3 must precede after attempt 1/);
+  rejected(cli("compare-recorded-actions", ...before, "--", ...before), /before attempt 1 must precede after attempt 1/);
+});
+
+test("recorded comparison verifies each capture and identifies the side that failed", t => {
+  const {create, afterFile, before} = pair(t);
+  const edited = create("modified.json", readFileSync(retryPage, "utf8") + " ");
+  rejected(cli("compare-recorded-actions", "--text", ...before, "--", afterFile, retryMap, edited),
+    /after: digest mismatch for page 1/);
+  rejected(cli("compare-recorded-actions", ...before, "--", afterFile, map, retryPage),
+    /after: digest mismatch for mapping/);
+});
+
+test("recorded comparison refuses valid captures for distinct workflow runs", t => {
+  const {create, before} = pair(t);
+  const updated = value => JSON.stringify(value);
+  const nextMap = JSON.parse(readFileSync(retryMap));
+  const nextPage = JSON.parse(readFileSync(retryPage));
+  nextMap.run_id = 750002;
+  nextPage.jobs.forEach(row => {row.run_id = 750002;});
+  const mapping = create("another-map.json", updated(nextMap));
+  const page = create("another-page.json", updated(nextPage));
+  const manifest = create("another-verified.json", accepted(record("750002", "3", mapping, page)));
+  rejected(cli("compare-recorded-actions", ...before, "--", manifest, mapping, page),
+    /declared run IDs differ/);
+});
+
+test("incomplete recorded comparison syntax is a usage error before file access", () => {
+  const result = cli("compare-recorded-actions", "missing.json", map, "--", "bogus.json", retryMap, retryPage);
+  assert.equal(result.status, 64);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /^usage: runnel compare-recorded-actions /);
+});
