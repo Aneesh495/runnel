@@ -55,3 +55,7 @@ just because its prerequisites could have blocked it.
 Import complete saved REST job pages using an explicit, reviewed dependency map.
 The command is offline; it does not infer dependencies or contact GitHub.
 See [the capture format and example](docs/actions-import.md).
+
+Use `compare-actions` to compare two saved attempts of one run, even when
+provider job IDs change. It refuses mismatched topology and keeps recorded
+recovery separate from a downstream job merely becoming ready.
