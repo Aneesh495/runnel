@@ -108,11 +108,14 @@ let decodeCapture = (mapping, pages) => {
 
     let actual = observations->Belt.MutableMap.String.size
     switch expected.contents {
-    | Some(size) =>
-      require(
-        size == Int.toFloat(actual),
-        "expected " ++ integerKey(size) ++ " unique observations, found " ++ Int.toString(actual),
-      )
+    | Some(size) if size != Int.toFloat(actual) =>
+      let counts = "expected " ++ integerKey(size) ++ " unique observations, found " ++
+        Int.toString(actual)
+      let remedy = Int.toFloat(actual) < size
+        ? "capture is shorter than its advertised total; re-export all pages from the same attempt"
+        : "capture exceeds its advertised total; re-export one coherent attempt"
+      fail(counts ++ "; " ++ remedy)
+    | Some(_) => ()
     | None => fail("expected at least one page")
     }
 
@@ -126,7 +129,11 @@ let decodeCapture = (mapping, pages) => {
       let id = string(pick(fields, "id", path), path ++ ".id")
       let state = switch observations->Belt.MutableMap.String.get(key) {
       | Some(current) => current.snapshot
-      | None => fail(path ++ ": missing observation for job " ++ key)
+      | None =>
+        fail(
+          path ++ ": missing observation for job " ++ key ++ " (" ++ quote(id) ++
+          "); advertised total is satisfied; check the attempt and mapping; absent is not skipped",
+        )
       }
       let needs = array(pick(fields, "needs", path), path ++ ".needs")
         ->Array.mapWithIndex((value, index) => string(value, location(path ++ ".needs", index)))

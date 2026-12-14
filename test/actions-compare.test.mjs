@@ -78,3 +78,44 @@ test("names an invalid after side and emits nothing", () => {
     assert.match(out.stderr, /after: .*run_id does not match/);
   });
 });
+
+test("short pagination advises collecting pages without assigning any job outcome", () => {
+  revised(() => {}, p => { p.jobs.pop(); }, out => {
+    assert.equal(out.status, 2, out.stderr);
+    assert.equal(out.stdout, "");
+    assert.match(out.stderr, /after: expected 4 unique observations, found 3/);
+    assert.match(out.stderr, /capture is shorter than its advertised total; re-export all pages from the same attempt/);
+  });
+});
+
+test("extra observations advise a coherent re-export, not an additional page", () => {
+  revised(() => {}, p => { p.total_count--; }, out => {
+    assert.equal(out.status, 2, out.stderr);
+    assert.equal(out.stdout, "");
+    assert.match(out.stderr, /expected 3 unique observations, found 4/);
+    assert.match(out.stderr, /capture exceeds its advertised total; re-export one coherent attempt/);
+  });
+});
+
+test("a complete page set missing a mapped job points to the logical ID, not to missing pagination", () => {
+  revised(() => {}, p => { p.jobs.pop(); p.total_count--; }, out => {
+    assert.equal(out.status, 2, out.stderr);
+    assert.equal(out.stdout, "");
+    assert.match(out.stderr, /missing observation for job 830104 \("publish"\)/);
+    assert.match(out.stderr, /advertised total is satisfied; check the attempt and mapping/);
+    assert.match(out.stderr, /absent is not skipped/);
+  });
+});
+
+test("an explicit skipped row is recorded even when the modeled gate is ready", () => {
+  revised(() => {}, p => {
+    const publish = p.jobs.at(-1);
+    publish.status = "completed";
+    publish.conclusion = "skipped";
+  }, out => {
+    assert.equal(out.status, 0, out.stderr);
+    const publish = JSON.parse(out.stdout).changes.find(j => j.id === "publish");
+    assert.deepEqual(publish.observation, {before:"queued", after:"skipped"});
+    assert.equal(publish.gate.after.state, "ready");
+  });
+});
