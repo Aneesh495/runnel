@@ -41,3 +41,15 @@ witness can be added without changing this validation result.
 
 The validated graph owns its internal arrays. Editing either the input list
 or a returned order or job cannot mutate the snapshot the analyzer will read.
+
+## Explaining a saved run
+
+`Analysis.explain` takes a validated graph and emits one report per job in
+`Graph.order`. It evaluates each immediate prerequisite from that job's
+recorded observation rather than substituting the prerequisite's inferred gate.
+For example, if validation failed and signing has no recorded status, publishing
+can be blocked while also waiting on signing. If publishing itself has no
+recorded status, archiving still waits for publishing; Runnel does not invent
+a skipped result. Conversely, an already-recorded success stays intact when
+incomplete observations leave the gate waiting. These are snapshot
+explanations, not dispatch predictions or a reconstructed event timeline.

@@ -22,3 +22,6 @@ let order: t => array<string>
 
 /** Return a detached job with its prerequisites in canonical order. */
 let job: (t, string) => option<job>
+
+/** Read an observation without copying the job's dependency list. */
+let observation: (t, string) => option<Gate.observation>
