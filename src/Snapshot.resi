@@ -9,3 +9,6 @@ let compare: (JSON.t, JSON.t) => result<JSON.t, string>
 
 /** Render the same validated comparison, with facts and inferences on separate lines. */
 let compareText: (JSON.t, JSON.t) => result<string, string>
+
+/** Report one job and shortest structural witnesses to unresolved or non-successful ancestors. */
+let trace: (JSON.t, string) => result<JSON.t, string>

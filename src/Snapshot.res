@@ -303,3 +303,36 @@ let compareText = (before, after) =>
       })->Array.join("\n")
     }
   })
+
+let trace = (value, id) =>
+  decodeGraph(value)->Result.flatMap(graph =>
+    switch Trace.trace(graph, id) {
+    | None => Error("unknown job " ++ quote(id))
+    | Some(report) =>
+      let recorded = report.recordedNonSuccess->Array.map((row: Trace.recorded) =>
+        obj([
+          ("id", str(row.id)),
+          ("conclusion", str(conclusionName(row.conclusion))),
+          ("path", JSON.Encode.stringArray(row.path)),
+        ])
+      )
+      let unfinished = report.unfinished->Array.map((row: Trace.unfinished) => {
+        let name = switch row.state {
+        | MissingObservation => "unknown"
+        | StillQueued => "queued"
+        | StillRunning => "running"
+        }
+        obj([
+          ("id", str(row.id)),
+          ("observation", str(name)),
+          ("path", JSON.Encode.stringArray(row.path)),
+        ])
+      })
+      Ok(obj([
+        ("version", JSON.Encode.int(1)),
+        ("job", encodeReport(report.job)),
+        ("recordedNonSuccess", JSON.Encode.array(recorded)),
+        ("unfinished", JSON.Encode.array(unfinished)),
+      ]))
+    }
+  )
