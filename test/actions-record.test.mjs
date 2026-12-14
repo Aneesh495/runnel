@@ -150,3 +150,19 @@ test("incomplete recorded comparison syntax is a usage error before file access"
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /^usage: runnel compare-recorded-actions /);
 });
+
+test("a recorded matrix export preserves failure and cancellation as independent outcomes", t => {
+  const create = scratch(t);
+  const root = "examples/actions/matrix";
+  const mapping = `${root}/map.json`;
+  const parts = [`${root}/page-1.json`, `${root}/page-2.json`];
+  const recordFile = create("manifest.json", accepted(record("750002", "1", mapping, ...parts)));
+  const imported = accepted(importRecorded(recordFile, mapping, ...parts));
+  assert.equal(imported, accepted(cli("import-actions", mapping, ...parts)));
+  assert.deepEqual(JSON.parse(imported).jobs.map(({id, observation, needs}) => [id, observation, needs]), [
+    ["linux", "cancelled", []],
+    ["macos", "failure", []],
+  ]);
+  rejected(record("750002", "1", mapping, parts[0]), /expected 2 unique observations, found 1/);
+  rejected(importRecorded(recordFile, mapping, ...parts.toReversed()), /digest mismatch for page 1/);
+});

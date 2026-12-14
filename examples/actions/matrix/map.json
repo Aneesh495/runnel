@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "run_id": 750002,
+  "jobs": [
+    {
+      "job_id": 850001,
+      "id": "linux",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 850002,
+      "id": "macos",
+      "needs": [],
+      "condition": "all-succeeded"
+    }
+  ]
+}
