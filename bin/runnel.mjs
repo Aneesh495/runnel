@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import {readFileSync} from "node:fs";
-import {compare, compareText, explain, explainText} from "../src/Snapshot.res.mjs";
+import {compare, compareText, explain, explainText, trace} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
 // from job IDs before writing into a terminal. Only report row breaks survive.
@@ -55,7 +55,13 @@ function main(args) {
     const render = comparisonTextMode ? compareText : compare;
     return print(render(before.value, after.value), comparisonTextMode);
   }
-  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json");
+  if (args[0] === "trace" && args.length === 3) {
+    const snapshot = readSnapshot(args[1]);
+    if (snapshot.error) return fail(snapshot.error, true);
+    const report = trace(snapshot.value, args[2]);
+    return report.TAG === "Error" ? fail(report._0, true) : print(report);
+  }
+  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel trace SNAPSHOT.json JOB_ID");
   return 64;
 }
 

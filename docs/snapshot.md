@@ -85,3 +85,22 @@ or `blocked`. Waiting gates list `awaiting` job IDs. Blocked gates list
 The CLI exits 0 after writing the report to stdout. It exits 2 for an
 unreadable or invalid snapshot, or 64 for incorrect usage; in either
 case it writes a diagnostic to stderr and no report to stdout.
+
+## Trace a job through a saved snapshot
+
+`runnel trace SNAPSHOT.json JOB_ID` emits a separate version 1 JSON report:
+
+- `job` contains the selected job's own observation and direct gate, exactly as
+  in `explain`.
+- `recordedNonSuccess` lists reachable prerequisites with recorded failures,
+  cancellations, or skips. These are observations, not all direct blockers.
+- `unfinished` lists reachable prerequisites with unknown, queued, or running
+  observations. A missing observation does not imply a skip or failure.
+
+Each evidence row has the ancestor ID and a shortest path from the selected
+job along `needs` edges. Shared ancestors appear once. Equal-length paths
+use the first canonical ID sequence, and rows in each section appear in
+breadth-first order. A successful intermediate job does not erase evidence
+farther upstream. A path describes graph structure, not a claim that one job
+caused another's outcome. The command validates the entire graph and exits 2
+without writing a report if the snapshot or selected ID is invalid.

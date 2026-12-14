@@ -17,11 +17,17 @@ npm test
 npm run demo
 node bin/runnel.mjs explain --text examples/interrupted.json
 node bin/runnel.mjs compare --text examples/interrupted.json examples/recovered.json
+node bin/runnel.mjs trace examples/interrupted.json archive
 ```
 
 Omit `--text` when piping either report into another tool. The comparison
 prints only changed recorded observations and dependency gates. Both commands
 write versioned JSON by default.
+
+Use `trace` to follow a selected job upstream. In the example, `archive`
+is directly waiting on `publish`; the trace also shows the recorded failure
+at `test` and the still-running `scan`. Those upstream facts do not turn
+`archive` into a failed or skipped job.
 
 Use Node.js 24. The ReScript compiler is pinned in the lockfile. The test cases
 call the compiled core rather than reimplementing the classifier in JavaScript.

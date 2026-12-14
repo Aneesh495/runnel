@@ -1,0 +1,72 @@
+type recorded = {
+  id: string,
+  conclusion: Gate.conclusion,
+  path: array<string>,
+}
+
+type unfinishedState = MissingObservation | StillQueued | StillRunning
+
+type unfinished = {
+  id: string,
+  state: unfinishedState,
+  path: array<string>,
+}
+
+type report = {
+  job: Analysis.report,
+  recordedNonSuccess: array<recorded>,
+  unfinished: array<unfinished>,
+}
+
+let ancestors = (graph, selected) => {
+  let parent = Belt.MutableMap.String.make()
+  parent->Belt.MutableMap.String.set(selected, selected)
+  let queue = [selected]
+  let cursor = ref(0)
+  while cursor.contents < queue->Array.length {
+    let id = queue->Belt.Array.getExn(cursor.contents)
+    cursor.contents = cursor.contents + 1
+    let node = Graph.job(graph, id)->Belt.Option.getExn
+    // Canonical neighbors and a FIFO make the first parent a stable shortest witness.
+    node.needs->Array.forEach(next => {
+      if !(parent->Belt.MutableMap.String.has(next)) {
+        parent->Belt.MutableMap.String.set(next, id)
+        queue->Array.push(next)
+      }
+    })
+  }
+  (queue, parent)
+}
+
+let pathTo = (parent, selected, id) => {
+  let path = [id]
+  let cursor = ref(id)
+  while cursor.contents != selected {
+    cursor.contents = parent->Belt.MutableMap.String.getExn(cursor.contents)
+    path->Array.push(cursor.contents)
+  }
+  path->Array.reverse
+  path
+}
+
+let trace = (graph: Graph.t, selected: string): option<report> =>
+  Analysis.forJob(graph, selected)->Option.map(job => {
+    let (queue, parent) = ancestors(graph, selected)
+    let recordedNonSuccess = []
+    let unfinished = []
+    queue->Array.forEach(id => {
+      if id != selected {
+        let markUnfinished = state =>
+          unfinished->Array.push({id, state, path: pathTo(parent, selected, id)})
+        switch Graph.observation(graph, id)->Belt.Option.getExn {
+        | Complete(Success) => ()
+        | Complete(conclusion) =>
+          recordedNonSuccess->Array.push({id, conclusion, path: pathTo(parent, selected, id)})
+        | Unknown => markUnfinished(MissingObservation)
+        | Queued => markUnfinished(StillQueued)
+        | Running => markUnfinished(StillRunning)
+        }
+      }
+    })
+    {job, recordedNonSuccess, unfinished}
+  })
