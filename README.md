@@ -5,9 +5,11 @@ not start, using the dependency graph and the observations you actually have.
 It is meant for inspecting a saved run locally, without rerunning anything,
 using credentials, or sending workflow data anywhere.
 
-The core validates a dependency graph and can classify a single gate against
-its immediate prerequisites. It distinguishes a job with no recorded status from a skipped job, and keeps
-both the known blockers and the prerequisites still waiting on evidence.
+The core validates a dependency graph and explains each job in prerequisite
+order. For every job it returns two separate facts: the recorded observation and
+the gate implied by its directly recorded prerequisites. A recorded success
+remains a success even if the available prerequisite evidence would not explain
+it. An inferred block never becomes a recorded skip for downstream jobs.
 
 ```sh
 npm ci --ignore-scripts

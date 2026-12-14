@@ -109,3 +109,6 @@ let job = (graph: t, id: string) =>
   | None => None
   | Some(entry) => Some({...entry.node, needs: entry.node.needs->Belt.Array.copy})
   }
+
+let observation = (graph: t, id: string) =>
+  graph.nodes->Belt.MutableMap.String.get(id)->Option.map(entry => entry.node.observation)
