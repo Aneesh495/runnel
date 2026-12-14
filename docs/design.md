@@ -20,9 +20,10 @@ saved graph and observations
   deterministic explanation
 ```
 
-This first increment implements the typed gate analysis for a single job.
-It takes a declared gate and distinct prerequisite observations from its
-caller; graph validation and file import are subsequent work.
+The core now validates a complete dependency graph and classifies an
+individual gate. The classifier takes declared prerequisite observations from
+its caller; wiring analysis over a saved workflow is still subsequent work.
+[Graph validation](graph.md) documents identity and ordering.
 
 - A missing observation is unknown, not cancelled or skipped.
 - All-success waits on an unfinished prerequisite and is known blocked by any
@@ -30,8 +31,8 @@ caller; graph validation and file import are subsequent work.
 - All-settled requires a terminal observation for every prerequisite, even
   when one has failed. It does not claim this models every provider override.
 - A gate with no prerequisites is ready, not proof of dispatch or execution.
-- Output follows input order in this slice. Canonical sorting and causal walks
-  belong at the graph boundary.
+- The single-gate classifier preserves the order supplied by its caller. The
+  graph boundary canonicalizes prerequisites and offers a stable visit order.
 
-Next: reject invalid graph IDs and cycles, then connect recorded job evidence
-to a local file format and a read-only explanation UI.
+Next: join validated dependencies to their observations, then connect recorded
+job evidence to a local file format and a read-only explanation UI.

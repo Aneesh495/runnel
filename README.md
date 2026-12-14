@@ -5,8 +5,8 @@ not start, using the dependency graph and the observations you actually have.
 It is meant for inspecting a saved run locally, without rerunning anything,
 using credentials, or sending workflow data anywhere.
 
-The first slice classifies a single gate against its immediate prerequisites.
-It distinguishes a job with no recorded status from a skipped job, and keeps
+The core validates a dependency graph and can classify a single gate against
+its immediate prerequisites. It distinguishes a job with no recorded status from a skipped job, and keeps
 both the known blockers and the prerequisites still waiting on evidence.
 
 ```sh
@@ -17,6 +17,7 @@ npm run demo
 
 Use Node.js 24. The ReScript compiler is pinned in the lockfile. The test cases
 call the compiled core rather than reimplementing the classifier in JavaScript.
+See [graph validation](docs/graph.md) for the exact ordering and error rules.
 
 ## Scope
 
