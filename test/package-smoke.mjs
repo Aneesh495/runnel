@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
+import {cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join, resolve} from "node:path";
+
+const root = resolve(import.meta.dirname, "..");
+const npm = process.env.npm_execpath;
+assert.ok(npm, "launch this smoke test with npm run test:package");
+const stage = mkdtempSync(join(tmpdir(), "runnel-installed-"));
+
+function run(exe, args, cwd, expected = 0) {
+  const result = spawnSync(exe, args, {cwd, encoding: "utf8", timeout: 30_000});
+  assert.ifError(result.error);
+  assert.equal(result.status, expected, [exe, ...args, result.stderr].join(" "));
+  return result;
+}
+
+const npmRun = (args, cwd) =>
+  run(process.execPath, [npm, "--cache", join(stage, "cache"), ...args], cwd).stdout;
+const pack = dir =>
+  JSON.parse(npmRun(["pack", "--ignore-scripts", "--json", "--pack-destination", stage], dir))[0];
+
+try {
+  const artifact = pack(root);
+  const runtime = pack(join(root, "node_modules/@rescript/runtime"));
+  npmRun(["install", "--offline", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund",
+    "--no-package-lock", "--no-save", "./" + runtime.filename, "./" + artifact.filename], stage);
+
+  const files = artifact.files.map(entry => entry.path);
+  assert.deepEqual(files.toSorted(), [
+    "README.md", "bin/runnel.mjs", "package.json", "src/ActionsImport.res.mjs",
+    "src/Analysis.res.mjs", "src/Gate.res.mjs", "src/Graph.res.mjs",
+    "src/Snapshot.res.mjs", "src/Trace.res.mjs",
+  ].toSorted());
+  assert.ok(!existsSync(join(stage, "node_modules/rescript")), "the compiler is not a runtime dependency");
+  const installed = join(stage, "node_modules/.bin/runnel");
+  const exe = process.platform === "win32" ? process.execPath : installed;
+  const prefix = process.platform === "win32" ? [join(stage, "node_modules/runnel/bin/runnel.mjs")] : [];
+  const cli = (...args) => run(exe, [...prefix, ...args], stage).stdout;
+
+  cpSync(join(root, "examples/actions/matrix"), join(stage, "input"), {recursive: true});
+  const inputs = ["input/map.json", "input/page-1.json", "input/page-2.json"];
+  writeFileSync(join(stage, "manifest.json"), cli("record-actions", "750002", "1", ...inputs));
+  const snapshot = cli("import-recorded-actions", "manifest.json", ...inputs);
+  assert.equal(snapshot, cli("import-actions", ...inputs));
+  assert.deepEqual(JSON.parse(snapshot).jobs.map(job => [job.id, job.observation]),
+    [["linux", "cancelled"], ["macos", "failure"]]);
+  writeFileSync(join(stage, "snapshot.json"), snapshot);
+  assert.match(cli("trace", "--text", "snapshot.json", "macos"), /"macos": observed failure/);
+
+  const page = join(stage, inputs[1]);
+  writeFileSync(page, readFileSync(page, "utf8") + "\n");
+  const rejected = run(exe, [...prefix, "import-recorded-actions", "manifest.json", ...inputs], stage, 2);
+  assert.equal(rejected.stdout, "");
+  assert.match(rejected.stderr, /digest mismatch for page 1/);
+  console.log(`Installed ${artifact.filename}: offline record, import, trace and changed-page rejection passed.`);
+} finally {
+  rmSync(stage, {recursive: true, force: true});
+}
