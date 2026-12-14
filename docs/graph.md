@@ -1,0 +1,43 @@
+# Validating a saved workflow
+
+A gate can be evaluated only once its prerequisite IDs mean something.
+A missing observation for a declared job is useful evidence. A missing job
+referenced by a dependency is a malformed graph instead. The validator does
+not correct a typo by inventing a job.
+
+## Input contracts
+
+A job contains a nonempty ID, the IDs it explicitly needs, a gate condition,
+and the observed status. IDs are case-sensitive and unique. A dependency may
+point forward in the input, but it must refer to a declared job and may appear
+only once on each dependent job. Validation does not guess why a workflow
+provider omitted an observation.
+
+For a diamond where linux and mac both need source, and publish needs both
+linux and mac, validation makes it possible to visit publish last even when
+it was listed first. The order is for analysis only. It is not evidence that
+the workflow dispatched the jobs in that order.
+
+## Deterministic drain
+
+The validator first sorts IDs and prerequisite lists with a locale-independent
+string comparison. It builds an index from each prerequisite to its dependents
+and counts each job's outstanding edges. Roots enter a FIFO in ID order;
+walking a root decrements each dependent, adding it once when its count
+reaches zero. Since dependents were inserted in canonical job order, permuting
+the original job or edge arrays cannot change the result. The resulting order
+is not necessarily the lexicographically smallest topological order.
+
+The drain is iterative. Its queue advances by index rather than shifting all
+remaining entries. A balanced map holds one record per job. Together with
+sorting, the cost is proportional to sorting the job and prerequisite lists
+and performing a logarithmic lookup per edge, with linear graph storage.
+
+If the drain stalls, the remaining IDs are returned in sorted order. Some may
+be downstream of a cycle rather than on one. If A and B depend on each other
+and publish depends on A, all three are in the remainder. It would be
+misleading to draw one witnessed cycle containing all three. A separate
+witness can be added without changing this validation result.
+
+The validated graph owns its internal arrays. Editing either the input list
+or a returned order or job cannot mutate the snapshot the analyzer will read.
