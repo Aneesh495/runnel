@@ -140,7 +140,7 @@ let encodeReport = (row: Analysis.report) =>
     ("gate", encodeGate(row.gate)),
   ])
 
-let explainRows = value =>
+let decodeGraph = value =>
   switch strictObject(value, "snapshot", ["version", "jobs"]) {
   | Error(message) => Error(message)
   | Ok(root) =>
@@ -154,11 +154,75 @@ let explainRows = value =>
         | Ok(jobs) =>
           switch Graph.validate(jobs) {
           | Error(issue) => Error(graphMessage(issue))
-          | Ok(graph) => Ok(Analysis.explain(graph))
+          | Ok(graph) => Ok(graph)
           }
         }
       }
     | _ => Error("snapshot.version: expected the number 1")
+    }
+  }
+
+let explainRows = value => decodeGraph(value)->Result.map(Analysis.explain)
+
+let compareGraphs = (before, after) => {
+  let beforeIds = Graph.order(before)
+  let afterIds = Graph.order(after)
+  if beforeIds->Array.length != afterIds->Array.length ||
+     beforeIds->Array.some(id => Graph.observation(after, id) == None) {
+    Error("incompatible workflow: jobs differ")
+  } else {
+    let incompatible = beforeIds->Array.findMap(id =>
+      switch (Graph.job(before, id), Graph.job(after, id)) {
+      | (Some(previous), Some(current)) =>
+        // The validated graph sorts dependency IDs, independent of input order.
+        if previous.needs != current.needs {
+          Some("incompatible workflow: " ++ quote(id) ++ " dependencies differ")
+        } else if previous.condition != current.condition {
+          Some("incompatible workflow: " ++ quote(id) ++ " condition differs")
+        } else {
+          None
+        }
+      | _ => Some("incompatible workflow: jobs differ")
+      }
+    )
+    switch incompatible {
+    | Some(message) => Error(message)
+    | None =>
+      // Equal topology gives equal canonical job order on either side.
+      let previous = Analysis.explain(before)
+      let current = Analysis.explain(after)
+      let changes = []
+      previous->Array.forEachWithIndex((beforeRow: Analysis.report, index) => {
+        let afterRow = current->Belt.Array.getExn(index)
+        let fields = [("id", str(beforeRow.id))]
+        if beforeRow.observation != afterRow.observation {
+          fields->Array.push(("observation", obj([
+            ("before", str(observationName(beforeRow.observation))),
+            ("after", str(observationName(afterRow.observation))),
+          ])))
+        }
+        if beforeRow.gate != afterRow.gate {
+          fields->Array.push(("gate", obj([
+            ("before", encodeGate(beforeRow.gate)),
+            ("after", encodeGate(afterRow.gate)),
+          ])))
+        }
+        if fields->Array.length > 1 {
+          changes->Array.push(obj(fields))
+        }
+      })
+      Ok(obj([("version", JSON.Encode.int(1)), ("changes", JSON.Encode.array(changes))]))
+    }
+  }
+}
+
+let compare = (before, after) =>
+  switch decodeGraph(before) {
+  | Error(message) => Error("before: " ++ message)
+  | Ok(beforeGraph) =>
+    switch decodeGraph(after) {
+    | Error(message) => Error("after: " ++ message)
+    | Ok(afterGraph) => compareGraphs(beforeGraph, afterGraph)
     }
   }
 

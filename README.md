@@ -16,9 +16,12 @@ npm ci --ignore-scripts
 npm test
 npm run demo
 node bin/runnel.mjs explain --text examples/interrupted.json
+node bin/runnel.mjs compare examples/interrupted.json examples/recovered.json
 ```
 
-Omit `--text` when piping the versioned JSON output into another tool.
+Omit `--text` when piping an explanation into another tool. The comparison
+prints only changed recorded observations and dependency gates. Both commands
+write versioned JSON by default.
 
 Use Node.js 24. The ReScript compiler is pinned in the lockfile. The test cases
 call the compiled core rather than reimplementing the classifier in JavaScript.

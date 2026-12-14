@@ -30,6 +30,30 @@ recorded observation from the inferred gate. Job IDs are quoted and terminal
 control characters are escaped. The default JSON is unchanged and remains the
 versioned interface for scripts.
 
+## Compare two captures
+
+```sh
+node bin/runnel.mjs compare examples/interrupted.json examples/recovered.json
+```
+
+The second capture records successful outcomes for `scan` and `test`, so
+`publish` changes from a blocked gate to a ready one. Neither capture says
+that `publish` actually ran. `archive` still has the same gate and is not
+included in the comparison.
+
+A comparison returns `{"version": 1, "changes": [...]}`. Each changed job
+has an `id` and one or both of `observation` and `gate`, each containing a
+`before` and `after` value. Gate values keep the same structure used by
+`explain`, including changed blocker or awaiting lists even when the gate
+state is the same. Unchanged captures produce an empty `changes` array.
+
+The snapshots must have the same job IDs, dependencies and conditions.
+Input order can differ. A changed graph exits 2 with an incompatibility
+diagnostic and no partial output. Invalid input diagnostics identify
+`before` or `after`. Direction comes from the argument order; the report
+does not establish timestamps, causal order between recorded changes,
+or legal scheduler transitions.
+
 ## Version 1 input
 
 The UTF-8 JSON object has exactly two fields: numeric `version` (currently 1)
