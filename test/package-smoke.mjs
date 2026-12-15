@@ -44,6 +44,9 @@ try {
   const prefix = process.platform === "win32" ? [join(stage, "node_modules/runnel/bin/runnel.mjs")] : [];
   const cli = (...args) => run(exe, [...prefix, ...args], stage).stdout;
 
+  assert.match(cli("--help"), /Recorded GitHub Actions captures:/);
+  assert.match(cli("help", "compare-recorded-actions"), /--impact shows changed affected-job sets/);
+
   cpSync(join(root, "examples/actions/matrix"), join(stage, "input"), {recursive: true});
   const inputs = ["input/map.json", "input/page-1.json", "input/page-2.json"];
   writeFileSync(join(stage, "manifest.json"), cli("record-actions", "750002", "1", ...inputs));

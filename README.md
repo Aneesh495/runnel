@@ -15,6 +15,7 @@ it. An inferred block never becomes a recorded skip for downstream jobs.
 npm ci --ignore-scripts
 npm test
 npm run demo
+node bin/runnel.mjs --help
 node bin/runnel.mjs explain --text examples/interrupted.json
 node bin/runnel.mjs compare --text examples/interrupted.json examples/recovered.json
 node bin/runnel.mjs trace --text examples/interrupted.json archive
@@ -22,6 +23,7 @@ node bin/runnel.mjs bottlenecks examples/interrupted.json
 ```
 
 `explain`, `compare`, and `trace` write versioned JSON without `--text`.
+Use `runnel help COMMAND` for the installed CLI’s argument order and options.
 `bottlenecks` is a terminal report. The comparison prints only changed recorded
 observations and dependency gates.
 
