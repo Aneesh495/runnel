@@ -53,13 +53,17 @@ try {
     [["linux", "cancelled"], ["macos", "failure"]]);
   writeFileSync(join(stage, "snapshot.json"), snapshot);
   assert.match(cli("trace", "--text", "snapshot.json", "macos"), /"macos": observed failure/);
+  cpSync(join(root, "examples/interrupted.json"), join(stage, "interrupted.json"));
+  const bottlenecks = cli("bottlenecks", "interrupted.json");
+  assert.match(bottlenecks, /"test" \(failure\) blocks 1: "publish"/);
+  assert.match(bottlenecks, /"publish" \(unknown\) awaited by 1: "archive"/);
 
   const page = join(stage, inputs[1]);
   writeFileSync(page, readFileSync(page, "utf8") + "\n");
   const rejected = run(exe, [...prefix, "import-recorded-actions", "manifest.json", ...inputs], stage, 2);
   assert.equal(rejected.stdout, "");
   assert.match(rejected.stderr, /digest mismatch for page 1/);
-  console.log(`Installed ${artifact.filename}: offline record, import, trace and changed-page rejection passed.`);
+  console.log(`Installed ${artifact.filename}: offline record, import, trace, bottlenecks and changed-page rejection passed.`);
 } finally {
   rmSync(stage, {recursive: true, force: true});
 }

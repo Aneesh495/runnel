@@ -369,3 +369,75 @@ let traceText = (value, id) =>
     }
     lines->Array.join("\n")
   })
+
+type prerequisiteGroup = {
+  id: string,
+  observation: Gate.observation,
+  affected: array<string>,
+}
+
+let addAffected = (groups, id, observation, dependent) =>
+  switch groups->Belt.MutableMap.String.get(id) {
+  | Some(group) => group.affected->Array.push(dependent)
+  | None => groups->Belt.MutableMap.String.set(id, {id, observation, affected: [dependent]})
+  }
+
+let compareId = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
+
+let renderGroups = (groups, verb, heading, lines) => {
+  let ranked = groups
+    ->Belt.MutableMap.String.toArray
+    ->Array.map(((_, group)) => group)
+    ->Belt.SortArray.stableSortBy((a, b) =>
+      b.affected->Array.length - a.affected->Array.length
+    )
+  if ranked->Array.length > 0 {
+    lines->Array.push(heading)
+    ranked->Array.forEach(group => {
+      let ids = group.affected->Belt.SortArray.stableSortBy(compareId)
+      lines->Array.push(
+        "  " ++ quote(group.id) ++ " (" ++ observationName(group.observation) ++ ") " ++
+        verb ++ " " ++ Int.toString(ids->Array.length) ++ ": " ++ quotedIds(ids),
+      )
+    })
+  }
+}
+
+let bottlenecksText = value =>
+  decodeGraph(value)->Result.map(graph => {
+    let rows = Analysis.explain(graph)
+    let blockers = Belt.MutableMap.String.make()
+    let pending = Belt.MutableMap.String.make()
+    rows->Array.forEach(row => {
+      let addPending = ids =>
+        ids->Array.forEach(id =>
+          addAffected(pending, id, Graph.observation(graph, id)->Belt.Option.getExn, row.id)
+        )
+      // Do not infer that a recorded running or completed job has yet to start.
+      switch row.observation {
+      | Running | Complete(_) => ()
+      | Unknown | Queued =>
+        switch row.gate {
+        | Ready => ()
+        | Waiting(awaiting) => addPending(awaiting)
+        | Blocked({by, awaiting}) =>
+          by->Array.forEach(blocker =>
+            addAffected(blockers, blocker.id, Complete(blocker.conclusion), row.id)
+          )
+          addPending(awaiting)
+        }
+      }
+    })
+    if rows->Array.length == 0 {
+      "No jobs in snapshot."
+    } else if blockers->Belt.MutableMap.String.size == 0 &&
+      pending->Belt.MutableMap.String.size == 0 {
+      "No unfinished or non-successful direct prerequisites for jobs recorded as queued or unknown."
+    } else {
+      let lines = ["Direct prerequisites for jobs recorded as queued or unknown:"]
+      renderGroups(blockers, "blocks", "Recorded non-success:", lines)
+      renderGroups(pending, "awaited by", "Unfinished or unknown:", lines)
+      lines->Array.push("Counts cover direct edges only, not elapsed time or historical causes.")
+      lines->Array.join("\n")
+    }
+  })
