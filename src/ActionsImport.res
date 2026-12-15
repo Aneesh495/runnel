@@ -70,6 +70,116 @@ let decodeObservation = (fields, path): observed => {
   {status, conclusion, snapshot}
 }
 
+let decodePages = (pages, runId, runLabel, declaredAttempt, includeNames) => {
+  let observations = Belt.MutableMap.String.make()
+  let names = Belt.MutableMap.String.make()
+  let expected = ref(None)
+  let observedAttempt = ref(None)
+  require(pages->Array.length != 0, "expected at least one page")
+
+  pages->Array.forEachWithIndex((page, pageIndex) => {
+    let pagePath = location("pages", pageIndex)
+    let root = decodeObject(page, pagePath)
+    let count = number(root, "total_count", pagePath, 0.0)
+    switch expected.contents {
+    | Some(total) => require(total == count, pagePath ++ ": inconsistent total_count")
+    | None => expected.contents = Some(count)
+    }
+    array(pick(root, "jobs", pagePath), pagePath ++ ".jobs")->Array.forEachWithIndex(
+      (job, jobIndex) => {
+        let path = location(pagePath ++ ".jobs", jobIndex)
+        let fields = decodeObject(job, path)
+        let jobId = number(fields, "id", path, 1.0)
+        let key = integerKey(jobId)
+        require(number(fields, "run_id", path, 1.0) == runId, path ++ ": run_id does not match " ++ runLabel)
+        if includeNames {
+          switch Dict.get(fields, "name") {
+          | None => ()
+          | Some(value) =>
+            let name = string(value, path ++ ".name")
+            switch names->Belt.MutableMap.String.get(key) {
+            | Some(previous) =>
+              require(name == previous, path ++ ": conflicting names for job " ++ key)
+            | None => names->Belt.MutableMap.String.set(key, name)
+            }
+          }
+        }
+        switch Dict.get(fields, "run_attempt") {
+        | None => ()
+        | Some(value) =>
+          let attempt = switch JSON.Decode.float(value) {
+          | Some(n) if safeInteger(n) && n > 0.0 => n
+          | _ => fail(path ++ ".run_attempt: expected a positive safe integer")
+          }
+          let label = path ++ ".run_attempt (" ++ integerKey(attempt) ++ ")"
+          switch declaredAttempt {
+          | Some(n) =>
+            require(n == attempt, label ++ " does not match declared attempt " ++ integerKey(n))
+          | None => ()
+          }
+          switch observedAttempt.contents {
+          | Some(n) =>
+            require(n == attempt, label ++ " differs from earlier job run_attempt (" ++ integerKey(n) ++ ")")
+          | None => observedAttempt.contents = Some(attempt)
+          }
+        }
+        let current = decodeObservation(fields, path)
+        switch observations->Belt.MutableMap.String.get(key) {
+        | Some((_, previous)) =>
+          require(previous == current, path ++ ": conflicting observations for job " ++ key)
+        | None => observations->Belt.MutableMap.String.set(key, (jobId, current))
+        }
+      },
+    )
+  })
+
+  let actual = observations->Belt.MutableMap.String.size
+  switch expected.contents {
+  | Some(size) if size != Int.toFloat(actual) =>
+    let counts = "expected " ++ integerKey(size) ++ " unique observations, found " ++
+      Int.toString(actual)
+    let remedy = Int.toFloat(actual) < size
+      ? "capture is shorter than its advertised total; re-export all pages from the same attempt"
+      : "capture exceeds its advertised total; re-export one coherent attempt"
+    fail(counts ++ "; " ++ remedy)
+  | Some(_) => ()
+  | None => fail("expected at least one page")
+  }
+  (observations, names, observedAttempt.contents)
+}
+
+let inventory = (runId, attempt, pages) => {
+  try {
+    let (observations, names, observedAttempt) = decodePages(
+      pages, runId, "declared run", Some(attempt), true,
+    )
+    let ordered = observations->Belt.MutableMap.String.toArray
+      ->Belt.SortArray.stableSortBy(((_, (left, _)), (_, (right, _))) =>
+        left < right ? -1 : left > right ? 1 : 0
+      )
+    let rows = ordered->Array.map(((key, (id, current))) => {
+      let facts = [
+        ("job_id", JSON.Encode.float(id)),
+        ("status", encoded(current.status)),
+        ("conclusion", current.conclusion->Option.mapOr(JSON.Encode.null, encoded)),
+      ]
+      switch names->Belt.MutableMap.String.get(key) {
+      | Some(name) => obj(facts->Array.concat([("name", encoded(name))]))
+      | None => obj(facts)
+      }
+    })
+    Ok(obj([
+      ("version", JSON.Encode.int(1)),
+      ("run_id", JSON.Encode.float(runId)),
+      ("declared_attempt", JSON.Encode.float(attempt)),
+      ("observed_attempt", observedAttempt->Option.mapOr(JSON.Encode.null, JSON.Encode.float)),
+      ("jobs", JSON.Encode.array(rows)),
+    ]))
+  } catch {
+  | InvalidCapture(message) => Error(message)
+  }
+}
+
 let decodeCapture = (mapping, pages, declaredAttempt) => {
   try {
     let map = decodeObject(mapping, "map")
@@ -77,67 +187,8 @@ let decodeCapture = (mapping, pages, declaredAttempt) => {
     require(number(map, "version", "map", 1.0) == 1.0, "map.version: expected 1")
     let runId = number(map, "run_id", "map", 1.0)
     let definitions = array(pick(map, "jobs", "map"), "map.jobs")
-    let observations = Belt.MutableMap.String.make()
+    let (observations, _, _) = decodePages(pages, runId, "map.run_id", declaredAttempt, false)
     let mappings = Belt.MutableSet.String.make()
-    let expected = ref(None)
-    let observedAttempt = ref(None)
-    require(pages->Array.length != 0, "expected at least one page")
-
-    pages->Array.forEachWithIndex((page, pageIndex) => {
-      let pagePath = location("pages", pageIndex)
-      let root = decodeObject(page, pagePath)
-      let count = number(root, "total_count", pagePath, 0.0)
-      switch expected.contents {
-      | Some(total) => require(total == count, pagePath ++ ": inconsistent total_count")
-      | None => expected.contents = Some(count)
-      }
-      array(pick(root, "jobs", pagePath), pagePath ++ ".jobs")->Array.forEachWithIndex(
-        (job, jobIndex) => {
-          let path = location(pagePath ++ ".jobs", jobIndex)
-          let fields = decodeObject(job, path)
-          let key = integerKey(number(fields, "id", path, 1.0))
-          require(number(fields, "run_id", path, 1.0) == runId, path ++ ": run_id does not match map.run_id")
-          switch Dict.get(fields, "run_attempt") {
-          | None => ()
-          | Some(value) =>
-            let attempt = switch JSON.Decode.float(value) {
-            | Some(n) if safeInteger(n) && n > 0.0 => n
-            | _ => fail(path ++ ".run_attempt: expected a positive safe integer")
-            }
-            let label = path ++ ".run_attempt (" ++ integerKey(attempt) ++ ")"
-            switch declaredAttempt {
-            | Some(n) =>
-              require(n == attempt, label ++ " does not match declared attempt " ++ integerKey(n))
-            | None => ()
-            }
-            switch observedAttempt.contents {
-            | Some(n) =>
-              require(n == attempt, label ++ " differs from earlier job run_attempt (" ++ integerKey(n) ++ ")")
-            | None => observedAttempt.contents = Some(attempt)
-            }
-          }
-          let current = decodeObservation(fields, path)
-          switch observations->Belt.MutableMap.String.get(key) {
-          | Some(previous) =>
-            require(previous == current, path ++ ": conflicting observations for job " ++ key)
-          | None => observations->Belt.MutableMap.String.set(key, current)
-          }
-        },
-      )
-    })
-
-    let actual = observations->Belt.MutableMap.String.size
-    switch expected.contents {
-    | Some(size) if size != Int.toFloat(actual) =>
-      let counts = "expected " ++ integerKey(size) ++ " unique observations, found " ++
-        Int.toString(actual)
-      let remedy = Int.toFloat(actual) < size
-        ? "capture is shorter than its advertised total; re-export all pages from the same attempt"
-        : "capture exceeds its advertised total; re-export one coherent attempt"
-      fail(counts ++ "; " ++ remedy)
-    | Some(_) => ()
-    | None => fail("expected at least one page")
-    }
 
     let jobs = definitions->Array.mapWithIndex((value, index) => {
       let path = location("map.jobs", index)
@@ -148,7 +199,7 @@ let decodeCapture = (mapping, pages, declaredAttempt) => {
       mappings->Belt.MutableSet.String.add(key)
       let id = string(pick(fields, "id", path), path ++ ".id")
       let state = switch observations->Belt.MutableMap.String.get(key) {
-      | Some(current) => current.snapshot
+      | Some((_, current)) => current.snapshot
       | None =>
         fail(
           path ++ ": missing observation for job " ++ key ++ " (" ++ quote(id) ++

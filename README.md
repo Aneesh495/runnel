@@ -61,7 +61,8 @@ just because its prerequisites could have blocked it.
 
 Import complete saved REST job pages using an explicit, reviewed dependency map.
 The command is offline; it does not infer dependencies or contact GitHub.
-See [the capture format and example](docs/actions-import.md). Use
+Start with [the job inventory walkthrough](docs/actions-import.md#start-with-job-pages-not-a-prepared-map)
+if you have saved pages but no dependency map yet. Use
 `bottlenecks-recorded-actions` to rank shared prerequisites directly from a
 recorded capture, without writing an intermediate snapshot.
 Use `trace-recorded-actions --text JOB_ID MANIFEST MAP PAGE...` to follow one

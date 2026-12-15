@@ -85,6 +85,10 @@ try {
 
   cpSync(join(root, "examples/actions/grid-logic-release-skip"), join(stage, "grid-release"), {recursive: true});
   const grid = ["grid-release/map.json", "grid-release/jobs.json"];
+  const inventory = JSON.parse(cli("list-actions-jobs", "49079369000", "1", grid[1]));
+  assert.deepEqual(inventory.jobs.map(j => [j.job_id, j.conclusion]),
+    [[150970654792, "failure"], [150971071655, "skipped"]]);
+  assert.equal(inventory.declared_attempt, inventory.observed_attempt);
   writeFileSync(join(stage, "grid-manifest.json"), cli("record-actions", "49079369000", "1", ...grid));
   const skipped = cli("trace-recorded-actions", "--text", "publish-release", "grid-manifest.json", ...grid);
   assert.match(skipped, /"publish-release": observed skipped; gate blocked by "build-assets"/);
@@ -107,7 +111,7 @@ try {
   const rejected = run(exe, [...prefix, "import-recorded-actions", "manifest.json", ...inputs], stage, 2);
   assert.equal(rejected.stdout, "");
   assert.match(rejected.stderr, /digest mismatch for page 1/);
-  console.log(`Installed ${artifact.filename}: offline record, import, snapshot and capture trace, bottlenecks, impact comparison and changed-page rejection passed.`);
+  console.log(`Installed ${artifact.filename}: offline inventory, record, import, snapshot and capture trace, bottlenecks, impact comparison and changed-page rejection passed.`);
 } finally {
   rmSync(stage, {recursive: true, force: true});
 }
