@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "run_id": 49079369000,
+  "jobs": [
+    {
+      "job_id": 150970654792,
+      "id": "build-assets",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 150971071655,
+      "id": "publish-release",
+      "needs": ["build-assets"],
+      "condition": "all-succeeded"
+    }
+  ]
+}

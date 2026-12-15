@@ -267,6 +267,42 @@ one prerequisite at a time to failure makes the modeled publish gate
 blocked and leaves the supplied queued observation unchanged. These are
 controls, not reruns or claims about what happened on GitHub.
 
+## Trace a real skipped release
+
+In [Grid Logic release run 49079369000](https://github.com/Aneesh495/grid-logic/actions/runs/49079369000),
+GitHub recorded the Linux build as failed and the release publication job as
+skipped. The [workflow at the recorded head](https://github.com/Aneesh495/grid-logic/blob/f4b3c7aec3b6fde9c31e7287e6b87c4948276cd6/.github/workflows/release.yml)
+declares `publish-release: needs: build-assets` without a custom job
+condition. The [attempt 1 job page](https://api.github.com/repos/Aneesh495/grid-logic/actions/runs/49079369000/attempts/1/jobs?per_page=100)
+contains one row for each job; the fixture retains only the fields Runnel
+reads. This describes one historical attempt, not the status of the current
+release or the reason the build itself failed.
+
+```sh
+fixture=examples/actions/grid-logic-release-skip
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+node bin/runnel.mjs record-actions 49079369000 1 "$fixture/map.json" \
+  "$fixture/jobs.json" > "$scratch/manifest.json"
+node bin/runnel.mjs trace-recorded-actions --text publish-release \
+  "$scratch/manifest.json" "$fixture/map.json" "$fixture/jobs.json"
+```
+
+```text
+"publish-release": observed skipped; gate blocked by "build-assets" (failure)
+Recorded non-success:
+  failure: "publish-release" -> "build-assets"
+```
+
+This command checks the digests and the run/attempt evidence before tracing.
+It emits the same report as `import-recorded-actions` followed by `trace`,
+without writing an intermediate snapshot. Omit `--text` for the same
+versioned JSON. The API supplied the skip; the gate comes from the reviewed
+map plus the failed build. Dropping the publish row does not preserve that
+observation: a job absent from a claimed complete capture is rejected. Neither
+the observed skip nor the modeled gate establishes that publication is
+still unavailable.
+
 ## Rank a shared gate before tracing one job
 
 The synthetic parallel fixture models two builds that both need a successful

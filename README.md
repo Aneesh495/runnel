@@ -64,6 +64,10 @@ The command is offline; it does not infer dependencies or contact GitHub.
 See [the capture format and example](docs/actions-import.md). Use
 `bottlenecks-recorded-actions` to rank shared prerequisites directly from a
 recorded capture, without writing an intermediate snapshot.
+Use `trace-recorded-actions --text JOB_ID MANIFEST MAP PAGE...` to follow one
+job directly. In the [Grid Logic release example](docs/actions-import.md#trace-a-real-skipped-release),
+GitHub recorded publication as skipped; the reviewed map separately explains
+that its build prerequisite did not succeed.
 Use `compare-recorded-actions --impact` to see which direct affected-job
 sets changed between two recorded attempts.
 A synthetic 802-job regression case exercises that comparison across nine saved
