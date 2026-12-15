@@ -166,3 +166,49 @@ test("a recorded matrix export preserves failure and cancellation as independent
   rejected(record("750002", "1", mapping, parts[0]), /expected 2 unique observations, found 1/);
   rejected(importRecorded(recordFile, mapping, ...parts.toReversed()), /digest mismatch for page 1/);
 });
+
+const impact = (before, after) => cli("compare-recorded-actions", "--impact", ...before, "--", ...after);
+
+test("compares direct impact without claiming that the affected job ran", t => {
+  const {before, after} = pair(t);
+  const output = accepted(impact(before, after));
+  assert.match(output, /^Run 750001: declared attempts 1 -> 3 \(not independently verified\)/);
+  assert.match(output, /Recorded non-success:\n  "test": 1 -> 0; removed "publish"/);
+  assert.match(output, /Unfinished or unknown:\n  "scan": 1 -> 0; removed "publish"/);
+  assert.match(output, /not recorded job transitions or historical causes/);
+  assert.doesNotMatch(output, /"publish":/);
+});
+
+test("compares changes in affected sets even when a prerequisite count stays the same", t => {
+  const create = scratch(t);
+  const dir = "examples/actions/parallel";
+  const mapping = `${dir}/map.json`;
+  const first = JSON.parse(readFileSync(`${dir}/page-1.json`, "utf8"));
+  const second = `${dir}/page-2.json`;
+  // Previously only Linux was counted, then only macOS. The prerequisite
+  // continues to be recorded as failed, and the net affected count stays one.
+  const withRunning = (file, index) => {
+    const page = structuredClone(first);
+    page.jobs[index].status = "in_progress";
+    return create(file, JSON.stringify(page));
+  };
+  const left = [mapping, withRunning("left-page.json", 2), second];
+  const right = [mapping, withRunning("right-page.json", 1), second];
+  const earlier = create("left.json", accepted(record("750003", "2", ...left)));
+  const later = create("right.json", accepted(record("750003", "4", ...right)));
+  assert.match(accepted(impact([earlier, ...left], [later, ...right])),
+    /"validate-lockfile": 1 -> 1; added "build-macos"; removed "build-linux"/);
+});
+
+test("unchanged direct impact is explicit and mismatched captures emit no report", t => {
+  const {create, before, after} = pair(t);
+  const same = create("same.json", accepted(record("750001", "4", map, ...pages)));
+  assert.match(accepted(impact(before, [same, map, ...pages])), /No direct prerequisite impact changes\./);
+  const edited = create("tampered.json", readFileSync(retryPage, "utf8") + "\n");
+  rejected(impact(before, [after[0], retryMap, edited]), /after: digest mismatch for page 1/);
+  const different = JSON.parse(readFileSync(retryMap, "utf8"));
+  different.jobs.find(job => job.id === "publish").needs = ["test"];
+  const incompatible = create("incompatible.json", JSON.stringify(different));
+  const recorded = create("incompatible-manifest.json", accepted(record("750001", "4", incompatible, retryPage)));
+  rejected(impact(before, [recorded, incompatible, retryPage]), /incompatible workflow: "publish" dependencies differ/);
+});

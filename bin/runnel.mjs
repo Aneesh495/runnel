@@ -143,15 +143,16 @@ function main(args) {
   }
   if (args[0] === "compare-actions" || args[0] === "compare-recorded-actions") {
     const recorded = args[0] === "compare-recorded-actions";
-    const textMode = args[1] === "--text";
+    const impact = recorded && args[1] === "--impact";
+    const textMode = args[1] === "--text" || impact;
     const files = args.slice(textMode ? 2 : 1);
     const split = files.indexOf("--");
     const minimum = recorded ? 3 : 2;
     if (split < minimum || files.length - split - 1 < minimum ||
-        split !== files.lastIndexOf("--") || files.includes("--text")) {
+        split !== files.lastIndexOf("--") || files.includes("--text") || files.includes("--impact")) {
       const manifest = recorded ? "BEFORE_MANIFEST " : "";
       const afterManifest = recorded ? "AFTER_MANIFEST " : "";
-      console.error(`usage: runnel ${args[0]} [--text] ${manifest}BEFORE_MAP BEFORE_PAGE... -- ${afterManifest}AFTER_MAP AFTER_PAGE...`);
+      console.error(`usage: runnel ${args[0]} ${recorded ? "[--text | --impact]" : "[--text]"} ${manifest}BEFORE_MAP BEFORE_PAGE... -- ${afterManifest}AFTER_MAP AFTER_PAGE...`);
       return 64;
     }
     const read = recorded ? readRecordedCapture : readCapture;
@@ -171,7 +172,7 @@ function main(args) {
       }
       declaration = {run_id: earlier.run_id, before: earlier.attempt, after: later.attempt};
     }
-    const render = textMode ? actions.compareText : actions.compare;
+    const render = impact ? actions.compareImpactText : textMode ? actions.compareText : actions.compare;
     const result = render(before.map, before.pages, after.map, after.pages);
     if (result.TAG === "Error") return fail(result._0, true);
     if (!recorded) return print(result, textMode);
@@ -214,7 +215,7 @@ function main(args) {
     const report = render(snapshot.value, args[traceTextMode ? 3 : 2]);
     return report.TAG === "Error" ? fail(report._0, true) : print(report, traceTextMode);
   }
-  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel bottlenecks SNAPSHOT.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...] | runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE... | runnel record-actions RUN_ID ATTEMPT MAP PAGE... | runnel import-recorded-actions MANIFEST MAP PAGE... | runnel bottlenecks-recorded-actions MANIFEST MAP PAGE... | runnel compare-recorded-actions [--text] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...");
+  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel bottlenecks SNAPSHOT.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...] | runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE... | runnel record-actions RUN_ID ATTEMPT MAP PAGE... | runnel import-recorded-actions MANIFEST MAP PAGE... | runnel bottlenecks-recorded-actions MANIFEST MAP PAGE... | runnel compare-recorded-actions [--text | --impact] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...");
   return 64;
 }
 

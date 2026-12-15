@@ -64,6 +64,8 @@ The command is offline; it does not infer dependencies or contact GitHub.
 See [the capture format and example](docs/actions-import.md). Use
 `bottlenecks-recorded-actions` to rank shared prerequisites directly from a
 recorded capture, without writing an intermediate snapshot.
+Use `compare-recorded-actions --impact` to see which direct affected-job
+sets changed between two recorded attempts.
 
 Use `compare-actions` to compare two saved attempts of one run, even when
 provider job IDs change. It refuses mismatched topology and keeps recorded

@@ -183,3 +183,6 @@ let compare = (beforeMap, beforePages, afterMap, afterPages) =>
 
 let compareText = (beforeMap, beforePages, afterMap, afterPages) =>
   compareAttempts(beforeMap, beforePages, afterMap, afterPages, Snapshot.compareText)
+
+let compareImpactText = (beforeMap, beforePages, afterMap, afterPages) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, Snapshot.compareImpactText)

@@ -64,6 +64,15 @@ try {
   const ranked = cli("bottlenecks-recorded-actions", "parallel-manifest.json", ...parallel);
   assert.match(ranked, /"validate-lockfile" \(failure\) blocks 2: "build-linux", "build-macos"/);
 
+  cpSync(join(root, "examples/actions"), join(stage, "attempts"), {recursive: true});
+  const earlier = ["attempts/map.json", "attempts/page-1.json", "attempts/page-2.json"];
+  const later = ["attempts/retry-map.json", "attempts/retry-page.json"];
+  writeFileSync(join(stage, "before.json"), cli("record-actions", "750001", "1", ...earlier));
+  writeFileSync(join(stage, "after.json"), cli("record-actions", "750001", "3", ...later));
+  const impact = cli("compare-recorded-actions", "--impact", "before.json", ...earlier,
+    "--", "after.json", ...later);
+  assert.match(impact, /"test": 1 -> 0; removed "publish"/);
+
   const parallelPage = join(stage, parallel[2]);
   writeFileSync(parallelPage, readFileSync(parallelPage, "utf8") + "\n");
   const refusedRank = run(exe, [...prefix, "bottlenecks-recorded-actions",
@@ -76,7 +85,7 @@ try {
   const rejected = run(exe, [...prefix, "import-recorded-actions", "manifest.json", ...inputs], stage, 2);
   assert.equal(rejected.stdout, "");
   assert.match(rejected.stderr, /digest mismatch for page 1/);
-  console.log(`Installed ${artifact.filename}: offline record, import, trace, bottlenecks and changed-page rejection passed.`);
+  console.log(`Installed ${artifact.filename}: offline record, import, trace, bottlenecks, impact comparison and changed-page rejection passed.`);
 } finally {
   rmSync(stage, {recursive: true, force: true});
 }

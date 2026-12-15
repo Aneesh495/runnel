@@ -174,7 +174,7 @@ type delta = {
 let observationChanged = change => change.before.observation != change.after.observation
 let gateChanged = change => change.before.gate != change.after.gate
 
-let compareGraphs = (before, after) => {
+let compatibleTopology = (before, after) => {
   let beforeIds = Graph.order(before)
   let afterIds = Graph.order(after)
   if beforeIds->Array.length != afterIds->Array.length ||
@@ -197,32 +197,37 @@ let compareGraphs = (before, after) => {
     )
     switch incompatible {
     | Some(message) => Error(message)
-    | None =>
-      // Equal topology gives equal canonical job order on either side.
-      let previous = Analysis.explain(before)
-      let current = Analysis.explain(after)
-      let changes = []
-      previous->Array.forEachWithIndex((beforeRow: Analysis.report, index) => {
-        let afterRow = current->Belt.Array.getExn(index)
-        let change = {before: beforeRow, after: afterRow}
-        if observationChanged(change) || gateChanged(change) {
-          changes->Array.push(change)
-        }
-      })
-      Ok(changes)
+    | None => Ok(())
     }
   }
 }
 
-let comparisonRows = (before, after) =>
+let withComparableGraphs = (before, after, render) =>
   switch decodeGraph(before) {
   | Error(message) => Error("before: " ++ message)
   | Ok(beforeGraph) =>
     switch decodeGraph(after) {
     | Error(message) => Error("after: " ++ message)
-    | Ok(afterGraph) => compareGraphs(beforeGraph, afterGraph)
+    | Ok(afterGraph) =>
+      compatibleTopology(beforeGraph, afterGraph)->Result.map(() => render(beforeGraph, afterGraph))
     }
   }
+
+let comparisonRows = (before, after) =>
+  withComparableGraphs(before, after, (beforeGraph, afterGraph) => {
+    // Equal topology gives equal canonical job order on either side.
+    let previous = Analysis.explain(beforeGraph)
+    let current = Analysis.explain(afterGraph)
+    let changes = []
+    previous->Array.forEachWithIndex((beforeRow: Analysis.report, index) => {
+      let afterRow = current->Belt.Array.getExn(index)
+      let change = {before: beforeRow, after: afterRow}
+      if observationChanged(change) || gateChanged(change) {
+        changes->Array.push(change)
+      }
+    })
+    changes
+  })
 
 let encodeDelta = change => {
   let fields = [("id", str(change.before.id))]
@@ -403,31 +408,36 @@ let renderGroups = (groups, verb, heading, lines) => {
   }
 }
 
+let prerequisiteGroups = (graph, rows: array<Analysis.report>) => {
+  let blockers = Belt.MutableMap.String.make()
+  let pending = Belt.MutableMap.String.make()
+  rows->Array.forEach(row => {
+    let addPending = ids =>
+      ids->Array.forEach(id =>
+        addAffected(pending, id, Graph.observation(graph, id)->Belt.Option.getExn, row.id)
+      )
+    // Do not infer that a recorded running or completed job has yet to start.
+    switch row.observation {
+    | Running | Complete(_) => ()
+    | Unknown | Queued =>
+      switch row.gate {
+      | Ready => ()
+      | Waiting(awaiting) => addPending(awaiting)
+      | Blocked({by, awaiting}) =>
+        by->Array.forEach(blocker =>
+          addAffected(blockers, blocker.id, Complete(blocker.conclusion), row.id)
+        )
+        addPending(awaiting)
+      }
+    }
+  })
+  (blockers, pending)
+}
+
 let bottlenecksText = value =>
   decodeGraph(value)->Result.map(graph => {
     let rows = Analysis.explain(graph)
-    let blockers = Belt.MutableMap.String.make()
-    let pending = Belt.MutableMap.String.make()
-    rows->Array.forEach(row => {
-      let addPending = ids =>
-        ids->Array.forEach(id =>
-          addAffected(pending, id, Graph.observation(graph, id)->Belt.Option.getExn, row.id)
-        )
-      // Do not infer that a recorded running or completed job has yet to start.
-      switch row.observation {
-      | Running | Complete(_) => ()
-      | Unknown | Queued =>
-        switch row.gate {
-        | Ready => ()
-        | Waiting(awaiting) => addPending(awaiting)
-        | Blocked({by, awaiting}) =>
-          by->Array.forEach(blocker =>
-            addAffected(blockers, blocker.id, Complete(blocker.conclusion), row.id)
-          )
-          addPending(awaiting)
-        }
-      }
-    })
+    let (blockers, pending) = prerequisiteGroups(graph, rows)
     if rows->Array.length == 0 {
       "No jobs in snapshot."
     } else if blockers->Belt.MutableMap.String.size == 0 &&
@@ -440,4 +450,61 @@ let bottlenecksText = value =>
       lines->Array.push("Counts cover direct edges only, not elapsed time or historical causes.")
       lines->Array.join("\n")
     }
+  })
+
+
+let affectedBy = (groups, id) =>
+  switch groups->Belt.MutableMap.String.get(id) {
+  | Some(group) => group.affected
+  | None => []
+  }
+
+let difference = (left, right) => {
+  let other = Belt.MutableSet.String.fromArray(right)
+  left->Array.filter(id => !(other->Belt.MutableSet.String.has(id)))
+    ->Belt.SortArray.stableSortBy(compareId)
+}
+
+let renderImpactChanges = (before, after, heading, lines) => {
+  let ids = Belt.MutableSet.String.make()
+  before->Belt.MutableMap.String.forEach((id, _) => ids->Belt.MutableSet.String.add(id))
+  after->Belt.MutableMap.String.forEach((id, _) => ids->Belt.MutableSet.String.add(id))
+  let rows = []
+  ids->Belt.MutableSet.String.forEach(id => {
+    let previous = affectedBy(before, id)
+    let current = affectedBy(after, id)
+    let added = difference(current, previous)
+    let removed = difference(previous, current)
+    if added->Array.length != 0 || removed->Array.length != 0 {
+      let components = [
+        "  " ++ quote(id) ++ ": " ++ Int.toString(previous->Array.length) ++ " -> " ++
+          Int.toString(current->Array.length),
+      ]
+      if added->Array.length != 0 {
+        components->Array.push("added " ++ quotedIds(added))
+      }
+      if removed->Array.length != 0 {
+        components->Array.push("removed " ++ quotedIds(removed))
+      }
+      rows->Array.push(components->Array.join("; "))
+    }
+  })
+  if rows->Array.length != 0 {
+    lines->Array.push(heading)
+    rows->Array.forEach(row => lines->Array.push(row))
+  }
+}
+
+let compareImpactText = (before, after) =>
+  withComparableGraphs(before, after, (beforeGraph, afterGraph) => {
+    let (beforeBlockers, beforePending) = prerequisiteGroups(beforeGraph, Analysis.explain(beforeGraph))
+    let (afterBlockers, afterPending) = prerequisiteGroups(afterGraph, Analysis.explain(afterGraph))
+    let lines = ["Direct prerequisite impact changes for jobs recorded as queued or unknown:"]
+    renderImpactChanges(beforeBlockers, afterBlockers, "Recorded non-success:", lines)
+    renderImpactChanges(beforePending, afterPending, "Unfinished or unknown:", lines)
+    if lines->Array.length == 1 {
+      lines->Array.push("No direct prerequisite impact changes.")
+    }
+    lines->Array.push("Changes compare direct edge sets, not recorded job transitions or historical causes.")
+    lines->Array.join("\n")
   })

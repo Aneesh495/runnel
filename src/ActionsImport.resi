@@ -7,3 +7,6 @@ let run: (JSON.t, array<JSON.t>) => result<JSON.t, string>
 let compare: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>) => result<JSON.t, string>
 
 let compareText: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>) => result<string, string>
+
+/** Compare direct affected-job sets for two complete captures of the same run. */
+let compareImpactText: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>) => result<string, string>
