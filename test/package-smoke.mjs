@@ -83,6 +83,27 @@ try {
   const pagesRetry = cli("compare-recorded-actions", "--text", ...capture(1), "--", ...capture(2));
   assert.match(pagesRetry, /"deploy":\n  observed: failure -> success/);
 
+  const platformFixture = "platform gate rerun";
+  cpSync(join(root, "examples/actions/platform-gate-rerun"), join(stage, platformFixture), {recursive: true});
+  const recordPlatform = attempt => {
+    const map = join(platformFixture, `map-${attempt}.json`);
+    const pages = [1, 2].map(page => join(platformFixture, `attempt-${attempt}-page-${page}.json`));
+    const manifest = `platform-attempt-${attempt}.json`;
+    writeFileSync(join(stage, manifest), cli("record-actions", "750007", String(attempt), map, ...pages));
+    return [manifest, map, ...pages];
+  };
+  const beforePlatform = recordPlatform(1);
+  const afterPlatform = recordPlatform(2);
+  const platformImpact = cli("compare-recorded-actions", "--impact", ...beforePlatform, "--", ...afterPlatform);
+  assert.match(platformImpact, /"verify-linux": 1 -> 0; removed "package"\n  "verify-macos": 0 -> 1; added "package"/);
+  const packageTrace = JSON.parse(cli("trace-recorded-actions", "package", ...afterPlatform));
+  assert.equal(packageTrace.job.observation, "queued");
+  assert.deepEqual(packageTrace.job.gate, {
+    state: "blocked", by: [{id: "verify-macos", conclusion: "failure"}], awaiting: []
+  });
+  const summaryTrace = JSON.parse(cli("trace-recorded-actions", "build-summary", ...afterPlatform));
+  assert.deepEqual(summaryTrace.job.gate, {state: "ready"});
+
   cpSync(join(root, "examples/actions/grid-logic-release-skip"), join(stage, "grid-release"), {recursive: true});
   const grid = ["grid-release/map.json", "grid-release/jobs.json"];
   const inventory = JSON.parse(cli("list-actions-jobs", "49079369000", "1", grid[1]));
@@ -111,7 +132,7 @@ try {
   const rejected = run(exe, [...prefix, "import-recorded-actions", "manifest.json", ...inputs], stage, 2);
   assert.equal(rejected.stdout, "");
   assert.match(rejected.stderr, /digest mismatch for page 1/);
-  console.log(`Installed ${artifact.filename}: offline inventory, record, import, snapshot and capture trace, bottlenecks, impact comparison and changed-page rejection passed.`);
+  console.log(`Installed ${artifact.filename}: offline inventory, record, import, snapshot and capture trace, bottlenecks, impact comparison, platform rerun replay and changed-page rejection passed.`);
 } finally {
   rmSync(stage, {recursive: true, force: true});
 }

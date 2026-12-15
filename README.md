@@ -91,6 +91,7 @@ shows how to spot a different failed prerequisite when the package stays queued.
 `npm run test:package` builds and tests an npm tarball in a fresh temporary
 directory. It installs the compiled tool and its pinned ReScript runtime
 offline, then runs the installed command without the compiler or source tree.
+That smoke test also replays the two captures from the platform-gate example.
 
 To try the package yourself with Node.js 24, run `npm ci --ignore-scripts`
 and `npm pack` from this checkout. Then, in a separate working directory:
@@ -105,5 +106,7 @@ contains the examples and development docs. This is a local package, not a
 published npm release.
 
 The verification workflow runs the source tests and demo separately from the
-offline installed-package check. Each job starts from its own clean checkout
-and installs only the locked dependencies, with lifecycle scripts disabled.
+offline installed-package checks on Ubuntu and macOS. Each job starts from
+its own clean checkout and installs only the locked dependencies, with
+lifecycle scripts disabled. These jobs define the release checks; a local
+pass is not evidence that both hosted jobs passed.
