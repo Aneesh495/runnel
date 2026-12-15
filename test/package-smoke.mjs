@@ -33,6 +33,11 @@ try {
     "src/Analysis.res.mjs", "src/Gate.res.mjs", "src/Graph.res.mjs",
     "src/Snapshot.res.mjs", "src/Trace.res.mjs",
   ].toSorted());
+  const manifest = JSON.parse(readFileSync(join(stage, "node_modules/runnel/package.json"), "utf8"));
+  const installedRuntime = JSON.parse(readFileSync(
+    join(stage, "node_modules/@rescript/runtime/package.json"), "utf8"));
+  assert.deepEqual(manifest.dependencies, {"@rescript/runtime": installedRuntime.version},
+    "the packed CLI must declare the exact runtime it needs");
   assert.ok(!existsSync(join(stage, "node_modules/rescript")), "the compiler is not a runtime dependency");
   const installed = join(stage, "node_modules/.bin/runnel");
   const exe = process.platform === "win32" ? process.execPath : installed;
