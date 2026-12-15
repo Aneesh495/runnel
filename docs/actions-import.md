@@ -12,6 +12,63 @@ node bin/runnel.mjs trace --text capture.json publish
 
 The trace reports a failed test and a scan still running. It does not claim either was the historical reason a job ran or didn't run.
 
+## Start with job pages, not a prepared map
+
+1. Save every response body from one attempt and write down the run and attempt
+   numbers used in the export. Follow the response pagination links; a page
+   with 100 rows does not necessarily contain the whole attempt.
+2. List the numeric job IDs and captured states. This command does not need a
+   map and does not contact GitHub:
+
+   ```sh
+   node bin/runnel.mjs list-actions-jobs 49079369000 1 saved-jobs.json > job-inventory.json
+   ```
+
+   Try it offline with `examples/actions/grid-logic-release-skip/jobs.json` in
+   place of `saved-jobs.json`. For a multi-page capture, list all of its saved
+   page files after the attempt number. The inventory keeps only the job ID,
+   status, conclusion and optional display name, sorted by numeric job ID. It
+   checks totals and attempt declarations before printing anything.
+   `observed_attempt: null` means no row included attempt metadata; matching a
+   declaration is not independent proof of provenance. Names can be repeated
+   or missing; treat them as hints, and keep an inventory private if its
+   names reveal anything sensitive.
+3. Open the workflow **at the run's recorded commit**, not its current branch
+   tip. In the [Grid Logic workflow](https://github.com/Aneesh495/grid-logic/blob/f4b3c7aec3b6fde9c31e7287e6b87c4948276cd6/.github/workflows/release.yml),
+   the reviewed Linux matrix row was job `150970654792`; the release job
+   `150971071655` declared `needs: build-assets` and no custom condition.
+   Choose stable IDs for those jobs and write the reviewed map:
+
+   ```json
+   {
+     "version": 1,
+     "run_id": 49079369000,
+     "jobs": [
+       {"job_id": 150970654792, "id": "build-assets", "needs": [], "condition": "all-succeeded"},
+       {"job_id": 150971071655, "id": "publish-release", "needs": ["build-assets"], "condition": "all-succeeded"}
+     ]
+   }
+   ```
+
+   Expand matrix dependencies to their actual rows. If you can't pair a row
+   confidently, or you can't represent a gate with one of the two supported
+   conditions, stop rather than guessing. For example, a gate that checks an
+   output or event payload is not equivalent to waiting for all predecessors
+   to finish.
+4. Save the map as `reviewed-map.json`, using the **same** page files for both
+   commands:
+
+   ```sh
+   node bin/runnel.mjs record-actions 49079369000 1 reviewed-map.json saved-jobs.json > manifest.json
+   node bin/runnel.mjs trace-recorded-actions --text publish-release \
+     manifest.json reviewed-map.json saved-jobs.json
+   ```
+
+   Publication is recorded as skipped; the reviewed graph separately shows its
+   failed build gate. If the release row is missing, fix the capture rather
+   than calling the release skipped. A short capture fails even before a map
+   exists. Record and trace only after the inventory and map check out.
+
 ## Mapping
 
 The REST rows record jobs, but they are not a dependency graph. Provide a version-1 map containing a numeric `run_id` and a `jobs` array. Each entry maps one numeric Actions `job_id` to a stable Runnel `id`, a `needs` array of stable IDs, and a `condition` of `all-succeeded` or `all-settled`. Copy dependencies from the workflow or its reviewed expansion; names alone are not IDs. Assign individual stable IDs for matrix jobs. Runnel models these two gates, not arbitrary workflow expressions or platform scheduling.
