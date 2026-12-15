@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "run_id": 48900333190,
+  "jobs": [
+    {
+      "job_id": 150389436876,
+      "id": "native-macos",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 150389437281,
+      "id": "native-linux",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 150389437333,
+      "id": "evidence",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 150390472139,
+      "id": "publish",
+      "needs": [
+        "native-linux",
+        "native-macos",
+        "evidence"
+      ],
+      "condition": "all-succeeded"
+    }
+  ]
+}

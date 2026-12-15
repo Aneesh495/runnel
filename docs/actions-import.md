@@ -239,6 +239,34 @@ selecting a row per logical job. If another rerun really returns a smaller
 job set, keep it separate: comparing it against a full graph fails rather
 than making up an observation for a missing job.
 
+## Expand a real matrix dependency
+
+The [Pulse Flight release preview](https://github.com/Aneesh495/pulse-flight/actions/runs/48900333190)
+ran at commit `6654980b6ebc5a083b8d3f591eb108b632a889f4`. Its
+[workflow at that revision](https://github.com/Aneesh495/pulse-flight/blob/6654980b6ebc5a083b8d3f591eb108b632a889f4/.github/workflows/preview.yml)
+declares `publish: needs: [native, evidence]` with no custom publish
+condition. The [attempt 1 job response](https://api.github.com/repos/Aneesh495/pulse-flight/actions/runs/48900333190/attempts/1/jobs?per_page=100)
+returned two rows for `native`, plus one each for `evidence` and `publish`.
+The reviewed map expands the matrix dependency to Linux and macOS rather
+than selecting only one row. The job fixture retains only the fields the
+offline importer uses; it is a projection, not the raw API response.
+
+```sh
+fixture=examples/actions/pulse-flight-preview
+capture=$(mktemp -d)
+node bin/runnel.mjs record-actions 48900333190 1 "$fixture/map.json" \
+  "$fixture/jobs.json" > "$capture/manifest.json"
+node bin/runnel.mjs import-recorded-actions "$capture/manifest.json" \
+  "$fixture/map.json" "$fixture/jobs.json" > "$capture/snapshot.json"
+node bin/runnel.mjs trace --text "$capture/snapshot.json" publish
+```
+
+The API recorded `publish` as successful. The mapped gate is independently
+reported as ready. In three explicitly hypothetical test cases, changing
+one prerequisite at a time to failure makes the modeled publish gate
+blocked and leaves the supplied queued observation unchanged. These are
+controls, not reruns or claims about what happened on GitHub.
+
 ## Rank a shared gate before tracing one job
 
 The synthetic parallel fixture models two builds that both need a successful
