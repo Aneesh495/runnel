@@ -1,0 +1,33 @@
+{
+  "total_count": 4,
+  "jobs": [
+    {
+      "id": 152500084543,
+      "run_id": 49532475089,
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "id": 152500084985,
+      "run_id": 49532475089,
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 152500877291,
+      "run_id": 49532475089,
+      "run_attempt": 2,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 152500881703,
+      "run_id": 49532475089,
+      "run_attempt": 2,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ]
+}

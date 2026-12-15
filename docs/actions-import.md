@@ -199,6 +199,46 @@ success. Running it with `--impact` instead reports no change in direct
 prerequisite impact. The job ran in both attempts; Runnel does not identify
 the reason for the earlier failure or make claims about other runs.
 
+## Replay a failed-job rerun without counting carried results as work
+
+The two-job [Linebound CI run](https://github.com/Aneesh495/linebound/actions/runs/49532475089)
+is a second case, not a general guarantee about what GitHub returns.
+The [workflow at that commit](https://github.com/Aneesh495/linebound/blob/dfe2592e25db293957a739cdf6e08cda6427abfa/.github/workflows/ci.yml)
+has two independent jobs. The first attempt reported a failed `browser-smoke`
+and a successful `core`. After a failed-job rerun, the attempt-specific
+endpoint still returned both jobs. The second `core` row had a new ID and
+`run_attempt: 2`, but its start and completion timestamps were identical to
+those of attempt 1. The browser check had new times and a new conclusion.
+A job row tagged with a new attempt does not, by itself, establish that
+the job executed again.
+
+The offline fixture keeps only the fields Runnel reads. Run this after
+building, from the repository root:
+
+```sh
+fixture=examples/actions/failed-jobs-rerun
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+for attempt in 1 2; do
+  node bin/runnel.mjs record-actions 49532475089 "$attempt" \
+    "$fixture/map-$attempt.json" "$fixture/jobs-$attempt.json" > "$scratch/$attempt.json"
+done
+node bin/runnel.mjs compare-recorded-actions --text \
+  "$scratch/1.json" "$fixture/map-1.json" "$fixture/jobs-1.json" -- \
+  "$scratch/2.json" "$fixture/map-2.json" "$fixture/jobs-2.json"
+```
+
+Only `browser-smoke` changes observed outcome, from failure to success.
+Unchanged `core` success is omitted, and there is no prerequisite impact
+change. Runnel does not read timing fields or label an unchanged result as
+a newly executed job.
+
+The run-level list with `filter=all` returned four rows with two attempt
+numbers (`jobs-all.json`). Recording that file as attempt 2 fails rather than
+selecting a row per logical job. If another rerun really returns a smaller
+job set, keep it separate: comparing it against a full graph fails rather
+than making up an observation for a missing job.
+
 ## Rank a shared gate before tracing one job
 
 The synthetic parallel fixture models two builds that both need a successful

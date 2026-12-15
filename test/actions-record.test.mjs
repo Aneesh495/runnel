@@ -298,3 +298,50 @@ test("rechecks declared attempt against job rows despite matching digests", t =>
   rejected(cli("compare-recorded-actions", ...before, "--", afterRecord, retryMap, retryPage),
     /before:.*run_attempt \(1\) does not match declared attempt 2/);
 });
+
+test("a real failed-job rerun changes only the observed browser check", t => {
+  const create = scratch(t);
+  const root = "examples/actions/failed-jobs-rerun";
+  const runId = "49532475089";
+  const capture = (attempt, mapping, page) => [
+    create(`job-attempt-${attempt}.json`, accepted(record(runId, String(attempt), mapping, page))),
+    mapping,
+    page,
+  ];
+  const before = capture(1, `${root}/map-1.json`, `${root}/jobs-1.json`);
+  const after = capture(2, `${root}/map-2.json`, `${root}/jobs-2.json`);
+  assert.deepEqual(JSON.parse(accepted(cli("compare-recorded-actions", ...before, "--", ...after))), {
+    version: 1,
+    declared_attempts: {run_id: 49532475089, before: 1, after: 2},
+    comparison: {version: 1, changes: [{
+      id: "browser-smoke", observation: {before: "failure", after: "success"},
+    }]},
+  });
+  assert.match(accepted(cli("compare-recorded-actions", "--impact", ...before, "--", ...after)),
+    /No direct prerequisite impact changes\./);
+
+  // The real all-attempts endpoint returned both sets of rows for this run.
+  const mixed = `${root}/jobs-all.json`;
+  rejected(record(runId, "2", after[1], mixed),
+    /run_attempt \(1\) does not match declared attempt 2|run_attempt \(2\) differs/);
+});
+
+test("an available-only subset of the failed-job rerun cannot stand in for the full graph", t => {
+  const create = scratch(t);
+  const root = "examples/actions/failed-jobs-rerun";
+  const runId = "49532475089";
+  const beforeMap = `${root}/map-1.json`;
+  const beforePage = `${root}/jobs-1.json`;
+  const before = create("full.json", accepted(record(runId, "1", beforeMap, beforePage)));
+  const map = JSON.parse(readFileSync(`${root}/map-2.json`, "utf8"));
+  const page = JSON.parse(readFileSync(`${root}/jobs-2.json`, "utf8"));
+  const retained = map.jobs.find(job => job.id === "browser-smoke");
+  const mappedSubset = create("map.json", JSON.stringify({...map, jobs: [retained]}));
+  const row = page.jobs.find(job => job.id === retained.job_id);
+  const availableSubset = create("page.json", JSON.stringify({...page, total_count: 1, jobs: [row]}));
+  const partial = create("partial.json", accepted(record(runId, "2", mappedSubset, availableSubset)));
+
+  // This derived one-job control is not the actual two-job GitHub response.
+  rejected(cli("compare-recorded-actions", before, beforeMap, beforePage,
+    "--", partial, mappedSubset, availableSubset), /incompatible workflow: jobs differ/);
+});

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "run_id": 49532475089,
+  "jobs": [
+    {
+      "job_id": 152500877291,
+      "id": "browser-smoke",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 152500881703,
+      "id": "core",
+      "needs": [],
+      "condition": "all-succeeded"
+    }
+  ]
+}
