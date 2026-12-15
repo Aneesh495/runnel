@@ -226,6 +226,8 @@ test("a real Pages rerun changes the deployment observation, not prerequisite im
   };
   const before = capture(1);
   const after = capture(2);
+  rejected(record(runId, "2", before[1], before[2]),
+    /run_attempt \(1\) does not match declared attempt 2/);
   const args = [...before, "--", ...after];
   assert.deepEqual(JSON.parse(accepted(cli("compare-recorded-actions", ...args))), {
     version: 1,
@@ -241,4 +243,58 @@ test("a real Pages rerun changes the deployment observation, not prerequisite im
   rejected(cli("compare-recorded-actions", ...after, "--", ...before), /must precede/);
   rejected(cli("compare-recorded-actions", ...before, "--", after[0], after[1], before[2]),
     /after: digest mismatch for page 1/);
+});
+
+function withAttempts(create, file, name, attempts) {
+  const page = JSON.parse(readFileSync(file, "utf8"));
+  page.jobs.forEach((job, i) => {
+    if (attempts[i] !== undefined) job.run_attempt = attempts[i];
+  });
+  return create(name, JSON.stringify(page));
+}
+
+test("rejects mixed run_attempt evidence even with correct total_count, IDs and mapping", t => {
+  const create = scratch(t);
+  const first = withAttempts(create, pages[0], "attempt-one.json", [1, 1]);
+  const second = withAttempts(create, pages[1], "attempt-two.json", [2]);
+  rejected(cli("import-actions", map, first, second),
+    /run_attempt \(2\) differs from earlier job run_attempt \(1\)/);
+  rejected(record("750001", "1", map, first, second),
+    /run_attempt \(2\) does not match declared attempt 1/);
+  rejected(cli("compare-actions", map, first, second, "--", retryMap, retryPage),
+    /before:.*run_attempt \(2\) differs/);
+});
+
+test("recording checks supplied attempt numbers but legacy omissions remain valid", t => {
+  const create = scratch(t);
+  const annotated = withAttempts(create, pages[0], "annotated.json", [1]);
+  const data = accepted(record("750001", "1", map, annotated, pages[1]));
+  const manifest = create("good-manifest.json", data);
+  assert.equal(accepted(importRecorded(manifest, map, annotated, pages[1])),
+    accepted(cli("import-actions", map, ...pages)));
+  rejected(record("750001", "2", map, annotated, pages[1]),
+    /run_attempt \(1\) does not match declared attempt 2/);
+});
+
+test("present job run_attempt values must be positive safe integers", t => {
+  const create = scratch(t);
+  for (const [i, value] of [0, -1, null, "1", true, 1.25, 9007199254740992].entries()) {
+    const page = withAttempts(create, pages[0], `invalid-${i}.json`, [value]);
+    rejected(cli("import-actions", map, page, pages[1]),
+      /pages\[0\]\.jobs\[0\]\.run_attempt: expected a positive safe integer/);
+  }
+});
+
+test("rechecks declared attempt against job rows despite matching digests", t => {
+  const create = scratch(t);
+  const annotated = withAttempts(create, pages[0], "annotated.json", [1, 1]);
+  const data = JSON.parse(accepted(record("750001", "1", map, annotated, pages[1])));
+  const wrong = create("wrong-declaration.json", JSON.stringify({...data, attempt: 2}));
+  const before = [wrong, map, annotated, pages[1]];
+  rejected(importRecorded(...before), /run_attempt \(1\) does not match declared attempt 2/);
+  rejected(cli("bottlenecks-recorded-actions", ...before),
+    /run_attempt \(1\) does not match declared attempt 2/);
+  const afterRecord = create("after.json", accepted(record("750001", "3", retryMap, retryPage)));
+  rejected(cli("compare-recorded-actions", ...before, "--", afterRecord, retryMap, retryPage),
+    /before:.*run_attempt \(1\) does not match declared attempt 2/);
 });

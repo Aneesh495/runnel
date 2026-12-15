@@ -1,6 +1,6 @@
 # Import saved GitHub Actions jobs
 
-Runnel reads JSON files, not GitHub credentials or URLs. Use saved response bodies from [List jobs for a workflow run attempt](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt). Save every page from **one run attempt**. Capture pages together, preferably after the run stops changing. The response does not reliably identify the attempt, so the offline importer cannot independently prove that the caller used the same attempt. Don't combine pages from reruns or use a list that includes all attempts.
+Runnel reads JSON files, not GitHub credentials or URLs. Use saved response bodies from [List jobs for a workflow run attempt](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt). Save every page from **one run attempt**. Capture pages together, preferably after the run stops changing. When job rows include `run_attempt`, Runnel checks that those values agree. Missing values remain allowed for redacted or older captures. Saved metadata is not independent proof of where the files came from. Don't combine pages from reruns or use a list that includes all attempts.
 
 Run the synthetic example after `npm run build`:
 
@@ -16,7 +16,7 @@ The trace reports a failed test and a scan still running. It does not claim eith
 
 The REST rows record jobs, but they are not a dependency graph. Provide a version-1 map containing a numeric `run_id` and a `jobs` array. Each entry maps one numeric Actions `job_id` to a stable Runnel `id`, a `needs` array of stable IDs, and a `condition` of `all-succeeded` or `all-settled`. Copy dependencies from the workflow or its reviewed expansion; names alone are not IDs. Assign individual stable IDs for matrix jobs. Runnel models these two gates, not arbitrary workflow expressions or platform scheduling.
 
-Every saved page needs `total_count` and `jobs`; each row needs `id`, `run_id`, `status`, and `conclusion`. Other response fields, such as names and steps, are ignored. Ignore no mapped or observed job: the mapping and unique returned IDs must match exactly. Equivalent duplicate observations are accepted, while conflicting duplicates, inconsistent totals, mismatched run IDs, unsafe numeric IDs, and invalid graphs are errors. Page, row, mapping, and dependency order do not affect the resulting snapshot.
+Every saved page needs `total_count` and `jobs`; each row needs `id`, `run_id`, `status`, and `conclusion`. An optional `run_attempt` must be a positive safe integer. If present on multiple jobs, it must agree across all pages. Other fields, such as names and steps, are ignored. Ignore no mapped or observed job: the mapping and unique returned IDs must match exactly. Equivalent duplicate observations are accepted, while conflicting duplicates, inconsistent totals, mismatched run IDs, unsafe numeric IDs, and invalid graphs are errors. Page, row, mapping, and dependency order do not affect the resulting snapshot.
 
 `queued`, `requested`, `pending`, and `waiting` become queued observations; `in_progress` becomes running. Completed success, failure, cancellation and skipped outcomes retain their meaning. States outside this model, including completed neutral or timed-out outcomes, are `unknown`, not inferred success or failure. The captured jobs may still change after export. Keep raw responses private if they contain names, runner details, or links that should not be shared; the importer does not emit those fields.
 
@@ -34,7 +34,7 @@ belong to the same run and describe the same jobs, dependencies, and modeled
 gates. A partial rerun that omits a job is not comparable; don't fill its
 missing rows with observations from another attempt. Save the attempt number
 with each capture in your own notes and pass the older one first. Runnel checks
-the recorded run IDs but cannot verify the capture order or attempt numbers.
+the recorded run IDs and rejects inconsistent attempt fields within each capture, but raw comparison still relies on the order you pass.
 
 The synthetic retry shows `test` recovering and `scan` finishing. The
 `publish` gate changes from blocked to ready, but no recorded `publish`
@@ -48,6 +48,7 @@ changed, you receive an error rather than a report that calls it a recovery.
 | --- | --- |
 | Fewer unique rows than the advertised total | Re-export every page from the same attempt. A short export is not evidence about any individual job. |
 | More unique rows than the advertised total | Re-export one coherent attempt. Adding another page will not fix it. |
+| Conflicting `run_attempt` fields | Re-export all pages from the same attempt-specific endpoint. In recorded mode, check the declaration too. |
 | A mapped job is missing, but the count matches | Check the named logical job and its numeric ID against the attempt. A partial rerun or an old map may leave a job without a row. |
 
 A completed row with conclusion `skipped` is an observation. An absent row is
@@ -75,11 +76,11 @@ capture with the ordinary importer before writing the manifest. Importing
 verifies the bytes it actually parses, then emits the same snapshot as
 `import-actions`. A mismatch yields a diagnostic and no snapshot.
 
-The attempt number is your record of what you fetched, not a claim Runnel can
-verify offline. A manifest cannot prove the response came from GitHub, detect
-a mix-up that was already present when recording if it otherwise passes
-import validation, or protect against someone replacing both the manifest
-and the files. Keep the original manifest separately if you need a stable
+The attempt number is your record of what you fetched. Recording and replay both
+reject a declaration that contradicts a saved job's `run_attempt`. When the
+field is omitted, validation cannot detect a mix-up from attempt metadata alone.
+A manifest cannot prove the response came from GitHub or protect against
+someone replacing both the manifest and the files. Keep the original manifest separately if you need a stable
 reference. The legacy import and comparison commands still take raw pages.
 
 ## Compare two recorded attempts
@@ -102,8 +103,8 @@ numbers are errors. Both groups of files are checked against their respective
 manifests before comparison. The original compatibility checks still apply:
 different dependencies or an incomplete capture yield no report.
 
-The terminal heading identifies attempt numbers as caller declarations, not
-provider observations. Without `--text`, the command returns a version-1
+The terminal heading identifies attempt numbers as caller declarations. Runnel
+checks them against any saved job metadata, but does not authenticate it. Without `--text`, the command returns a version-1
 envelope with `declared_attempts` (`run_id`, `before`, `after`) and the
 ordinary report under `comparison`. The observed outcomes and inferred gates
 inside that report have the same meaning as before. The manifests are not

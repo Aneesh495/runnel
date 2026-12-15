@@ -70,7 +70,7 @@ let decodeObservation = (fields, path): observed => {
   {status, conclusion, snapshot}
 }
 
-let decodeCapture = (mapping, pages) => {
+let decodeCapture = (mapping, pages, declaredAttempt) => {
   try {
     let map = decodeObject(mapping, "map")
     allowed(map, ["version", "run_id", "jobs"], "map")
@@ -80,6 +80,7 @@ let decodeCapture = (mapping, pages) => {
     let observations = Belt.MutableMap.String.make()
     let mappings = Belt.MutableSet.String.make()
     let expected = ref(None)
+    let observedAttempt = ref(None)
     require(pages->Array.length != 0, "expected at least one page")
 
     pages->Array.forEachWithIndex((page, pageIndex) => {
@@ -96,6 +97,25 @@ let decodeCapture = (mapping, pages) => {
           let fields = decodeObject(job, path)
           let key = integerKey(number(fields, "id", path, 1.0))
           require(number(fields, "run_id", path, 1.0) == runId, path ++ ": run_id does not match map.run_id")
+          switch Dict.get(fields, "run_attempt") {
+          | None => ()
+          | Some(value) =>
+            let attempt = switch JSON.Decode.float(value) {
+            | Some(n) if safeInteger(n) && n > 0.0 => n
+            | _ => fail(path ++ ".run_attempt: expected a positive safe integer")
+            }
+            let label = path ++ ".run_attempt (" ++ integerKey(attempt) ++ ")"
+            switch declaredAttempt {
+            | Some(n) =>
+              require(n == attempt, label ++ " does not match declared attempt " ++ integerKey(n))
+            | None => ()
+            }
+            switch observedAttempt.contents {
+            | Some(n) =>
+              require(n == attempt, label ++ " differs from earlier job run_attempt (" ++ integerKey(n) ++ ")")
+            | None => observedAttempt.contents = Some(attempt)
+            }
+          }
           let current = decodeObservation(fields, path)
           switch observations->Belt.MutableMap.String.get(key) {
           | Some(previous) =>
@@ -160,14 +180,14 @@ let decodeCapture = (mapping, pages) => {
   }
 }
 
-let run = (mapping, pages) =>
-  decodeCapture(mapping, pages)->Result.map(((_, snapshot)) => snapshot)
+let run = (mapping, pages, declaredAttempt) =>
+  decodeCapture(mapping, pages, declaredAttempt)->Result.map(((_, snapshot)) => snapshot)
 
-let compareAttempts = (beforeMap, beforePages, afterMap, afterPages, render) =>
-  switch decodeCapture(beforeMap, beforePages) {
+let compareAttempts = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, render) =>
+  switch decodeCapture(beforeMap, beforePages, beforeAttempt) {
   | Error(message) => Error("before: " ++ message)
   | Ok((beforeId, before)) =>
-    switch decodeCapture(afterMap, afterPages) {
+    switch decodeCapture(afterMap, afterPages, afterAttempt) {
     | Error(message) => Error("after: " ++ message)
     | Ok((afterId, after)) =>
       if beforeId != afterId {
@@ -178,11 +198,11 @@ let compareAttempts = (beforeMap, beforePages, afterMap, afterPages, render) =>
     }
   }
 
-let compare = (beforeMap, beforePages, afterMap, afterPages) =>
-  compareAttempts(beforeMap, beforePages, afterMap, afterPages, Snapshot.compare)
+let compare = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, Snapshot.compare)
 
-let compareText = (beforeMap, beforePages, afterMap, afterPages) =>
-  compareAttempts(beforeMap, beforePages, afterMap, afterPages, Snapshot.compareText)
+let compareText = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, Snapshot.compareText)
 
-let compareImpactText = (beforeMap, beforePages, afterMap, afterPages) =>
-  compareAttempts(beforeMap, beforePages, afterMap, afterPages, Snapshot.compareImpactText)
+let compareImpactText = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, Snapshot.compareImpactText)

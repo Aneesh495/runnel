@@ -106,7 +106,7 @@ function main(args) {
     const capture = readCapture(args.slice(3), null, true);
     if (capture.error) return fail(capture.error, true);
     if (capture.map?.run_id !== runId) return fail("run ID does not match the mapping", true);
-    const result = actions.run(capture.map, capture.pages);
+    const result = actions.run(capture.map, capture.pages, attempt);
     if (result.TAG === "Error") return fail(result._0, true);
     process.stdout.write(JSON.stringify({
       version: 1, run_id: runId, attempt,
@@ -117,7 +117,7 @@ function main(args) {
   if (args[0] === "import-recorded-actions" && args.length >= 4) {
     const capture = readRecordedCapture(args.slice(1));
     if (capture.error) return fail(capture.error, true);
-    const result = actions.run(capture.map, capture.pages);
+    const result = actions.run(capture.map, capture.pages, capture.manifest.attempt);
     return result.TAG === "Error" ? fail(result._0, true) : print(result);
   }
   if (args[0] === "bottlenecks-recorded-actions") {
@@ -127,7 +127,7 @@ function main(args) {
     }
     const capture = readRecordedCapture(args.slice(1));
     if (capture.error) return fail(capture.error, true);
-    const snapshot = actions.run(capture.map, capture.pages);
+    const snapshot = actions.run(capture.map, capture.pages, capture.manifest.attempt);
     if (snapshot.TAG === "Error") return fail(snapshot._0, true);
     const report = bottlenecksText(snapshot._0);
     if (report.TAG === "Error") return fail(report._0, true);
@@ -138,7 +138,7 @@ function main(args) {
   if (args[0] === "import-actions" && args.length >= 3) {
     const capture = readCapture(args.slice(1));
     if (capture.error) return fail(capture.error, true);
-    const result = actions.run(capture.map, capture.pages);
+    const result = actions.run(capture.map, capture.pages, undefined);
     return result.TAG === "Error" ? fail(result._0, true) : print(result);
   }
   if (args[0] === "compare-actions" || args[0] === "compare-recorded-actions") {
@@ -173,7 +173,8 @@ function main(args) {
       declaration = {run_id: earlier.run_id, before: earlier.attempt, after: later.attempt};
     }
     const render = impact ? actions.compareImpactText : textMode ? actions.compareText : actions.compare;
-    const result = render(before.map, before.pages, after.map, after.pages);
+    const result = render(before.map, before.pages, after.map, after.pages,
+      before.manifest?.attempt, after.manifest?.attempt);
     if (result.TAG === "Error") return fail(result._0, true);
     if (!recorded) return print(result, textMode);
     if (textMode) {
