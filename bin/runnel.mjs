@@ -120,6 +120,21 @@ function main(args) {
     const result = actions.run(capture.map, capture.pages);
     return result.TAG === "Error" ? fail(result._0, true) : print(result);
   }
+  if (args[0] === "bottlenecks-recorded-actions") {
+    if (args.length < 4 || args.slice(1).includes("--text")) {
+      console.error("usage: runnel bottlenecks-recorded-actions MANIFEST MAP PAGE...");
+      return 64;
+    }
+    const capture = readRecordedCapture(args.slice(1));
+    if (capture.error) return fail(capture.error, true);
+    const snapshot = actions.run(capture.map, capture.pages);
+    if (snapshot.TAG === "Error") return fail(snapshot._0, true);
+    const report = bottlenecksText(snapshot._0);
+    if (report.TAG === "Error") return fail(report._0, true);
+    const {run_id: run, attempt} = capture.manifest;
+    const heading = `Run ${run}: declared attempt ${attempt} (not independently verified)`;
+    return print({TAG: "Ok", _0: heading + "\n\n" + report._0}, true);
+  }
   if (args[0] === "import-actions" && args.length >= 3) {
     const capture = readCapture(args.slice(1));
     if (capture.error) return fail(capture.error, true);
@@ -199,7 +214,7 @@ function main(args) {
     const report = render(snapshot.value, args[traceTextMode ? 3 : 2]);
     return report.TAG === "Error" ? fail(report._0, true) : print(report, traceTextMode);
   }
-  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel bottlenecks SNAPSHOT.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...] | runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE... | runnel record-actions RUN_ID ATTEMPT MAP PAGE... | runnel import-recorded-actions MANIFEST MAP PAGE... | runnel compare-recorded-actions [--text] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...");
+  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel bottlenecks SNAPSHOT.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...] | runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE... | runnel record-actions RUN_ID ATTEMPT MAP PAGE... | runnel import-recorded-actions MANIFEST MAP PAGE... | runnel bottlenecks-recorded-actions MANIFEST MAP PAGE... | runnel compare-recorded-actions [--text] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...");
   return 64;
 }
 

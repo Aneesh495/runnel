@@ -58,6 +58,19 @@ try {
   assert.match(bottlenecks, /"test" \(failure\) blocks 1: "publish"/);
   assert.match(bottlenecks, /"publish" \(unknown\) awaited by 1: "archive"/);
 
+  cpSync(join(root, "examples/actions/parallel"), join(stage, "parallel"), {recursive: true});
+  const parallel = ["parallel/map.json", "parallel/page-1.json", "parallel/page-2.json"];
+  writeFileSync(join(stage, "parallel-manifest.json"), cli("record-actions", "750003", "2", ...parallel));
+  const ranked = cli("bottlenecks-recorded-actions", "parallel-manifest.json", ...parallel);
+  assert.match(ranked, /"validate-lockfile" \(failure\) blocks 2: "build-linux", "build-macos"/);
+
+  const parallelPage = join(stage, parallel[2]);
+  writeFileSync(parallelPage, readFileSync(parallelPage, "utf8") + "\n");
+  const refusedRank = run(exe, [...prefix, "bottlenecks-recorded-actions",
+    "parallel-manifest.json", ...parallel], stage, 2);
+  assert.equal(refusedRank.stdout, "");
+  assert.match(refusedRank.stderr, /digest mismatch for page 2/);
+
   const page = join(stage, inputs[1]);
   writeFileSync(page, readFileSync(page, "utf8") + "\n");
   const rejected = run(exe, [...prefix, "import-recorded-actions", "manifest.json", ...inputs], stage, 2);

@@ -151,3 +151,40 @@ observations. Leaving page 2 out of the recording command fails instead of
 turning a missing row into a skipped job. This fixture preserves one
 attempt, so there is no retry comparison to infer from it. Use the two
 captures in the preceding example to try the comparison command.
+
+## Rank a shared gate before tracing one job
+
+The synthetic parallel fixture models two builds that both need a successful
+lockfile validation. The capture records a validation failure and both builds
+as queued. Documentation built successfully, a compatibility job is still
+running, and the diagnostic summary only requires its two dependencies to
+settle. None of that tells us whether the platform will schedule a queued job.
+
+```sh
+fixture=examples/actions/parallel
+node bin/runnel.mjs record-actions 750003 2 "$fixture/map.json" \
+  "$fixture/page-1.json" "$fixture/page-2.json" > parallel-manifest.json
+node bin/runnel.mjs bottlenecks-recorded-actions parallel-manifest.json \
+  "$fixture/map.json" "$fixture/page-1.json" "$fixture/page-2.json"
+```
+
+`validate-lockfile` ranks first in recorded non-success because it directly
+blocks both builds. The diagnostic summary is not included in that count:
+its all-settled gate accepts the completed failure. `compatibility` is listed
+separately as a running dependency for `publish`. These are direct edges,
+not estimates of time lost or proof of what prevented a job from starting.
+
+To take the next step, import the verified bytes and follow the package job:
+
+```sh
+node bin/runnel.mjs import-recorded-actions parallel-manifest.json \
+  "$fixture/map.json" "$fixture/page-1.json" "$fixture/page-2.json" > parallel-snapshot.json
+node bin/runnel.mjs trace --text parallel-snapshot.json package
+```
+
+`package` remains recorded as queued. Its direct gate waits for
+`build-macos` and `integration-linux`. The trace shows the lockfile failure
+along one shortest upstream path, not every path through the shared
+prerequisite. No credentials are used when recording or replaying these
+local files. For your own capture, redact before recording and keep the
+original pages private when they contain names, links, or runner details.

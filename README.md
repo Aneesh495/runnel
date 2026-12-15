@@ -21,8 +21,8 @@ node bin/runnel.mjs trace --text examples/interrupted.json archive
 node bin/runnel.mjs bottlenecks examples/interrupted.json
 ```
 
-Omit `--text` when piping a report into another tool. All three commands
-write versioned JSON by default. The comparison prints only changed recorded
+`explain`, `compare`, and `trace` write versioned JSON without `--text`.
+`bottlenecks` is a terminal report. The comparison prints only changed recorded
 observations and dependency gates.
 
 Start with `bottlenecks` when you do not know which job to look at. It ranks
@@ -61,7 +61,9 @@ just because its prerequisites could have blocked it.
 
 Import complete saved REST job pages using an explicit, reviewed dependency map.
 The command is offline; it does not infer dependencies or contact GitHub.
-See [the capture format and example](docs/actions-import.md).
+See [the capture format and example](docs/actions-import.md). Use
+`bottlenecks-recorded-actions` to rank shared prerequisites directly from a
+recorded capture, without writing an intermediate snapshot.
 
 Use `compare-actions` to compare two saved attempts of one run, even when
 provider job IDs change. It refuses mismatched topology and keeps recorded
