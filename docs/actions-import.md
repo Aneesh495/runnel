@@ -109,6 +109,21 @@ ordinary report under `comparison`. The observed outcomes and inferred gates
 inside that report have the same meaning as before. The manifests are not
 provider attestations, and the raw commands still produce the same output.
 
+### Compare affected-job sets
+
+Replace `--text` in the command above with `--impact` to compare which
+queued or unknown jobs each direct prerequisite affected, rather than
+listing per-job observation and gate changes. In the worked example,
+`publish` is recorded as queued in both captures. It disappears from both
+the failed `test` list and the unfinished `scan` list because those
+prerequisites are now recorded as successful, not because `publish` ran.
+
+Rows list both counts and the exact added or removed job IDs, so an
+unchanged count does not hide a change in membership. Failed and unfinished
+prerequisites are separate sections. The report omits unchanged sets and
+does not estimate duration, attribute historical causes, or infer unrecorded
+job transitions. `--impact` is a terminal view; the default JSON is unchanged.
+
 ## Walk through a two-page export offline
 
 The `examples/actions/matrix/` fixture keeps the shape and outcomes of two

@@ -21,3 +21,6 @@ let validate: JSON.t => result<unit, string>
 
 /** Rank direct prerequisites by affected queued or unknown jobs in a terminal report. */
 let bottlenecksText: JSON.t => result<string, string>
+
+/** Compare direct affected-job sets across snapshots with identical topology. */
+let compareImpactText: (JSON.t, JSON.t) => result<string, string>
