@@ -47,7 +47,8 @@ Unfinished or unknown:
 Use Node.js 24. CI uses the exact version in `.node-version`. The ReScript
 compiler is pinned in the lockfile. The test cases
 call the compiled core rather than reimplementing the classifier in JavaScript.
-See [graph validation](docs/graph.md) for the exact ordering and error rules.
+See [the architecture and release gates](docs/design.md) for how inputs become reports,
+and [graph validation](docs/graph.md) for the exact ordering and error rules.
 See [saved snapshots](docs/snapshot.md) to bring your own workflow data.
 
 ## Scope
