@@ -111,3 +111,21 @@ sections list recorded non-success and unfinished evidence, with paths shown
 as quoted job IDs joined by ` -> `. The text and JSON formats use the same
 validated report and preserve witness order. Nothing is reported as failed
 or skipped unless the saved snapshot records it.
+
+## Rank direct prerequisites
+
+Run `runnel bottlenecks SNAPSHOT.json` to find where to start investigating
+without picking a job first. This is a terminal report, separate from the
+versioned JSON commands. It ranks prerequisites independently in two groups:
+
+- **Recorded non-success:** failed, cancelled, or skipped jobs that block
+  `all-succeeded` dependents.
+- **Unfinished or unknown:** running, queued, or unobserved jobs that a
+  dependent is still awaiting, even if another prerequisite already blocks it.
+
+Only dependents recorded as queued or unknown are counted. Within each group,
+more affected jobs sort first, then prerequisite ID; affected IDs are listed
+in lexical order. Counts reflect direct edges, and the same dependent can
+appear under multiple prerequisites. A missing job observation is not evidence
+of a skip. No duration, critical path, or historical reason is inferred. Use
+`trace --text` to follow a named job further upstream.

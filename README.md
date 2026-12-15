@@ -18,11 +18,17 @@ npm run demo
 node bin/runnel.mjs explain --text examples/interrupted.json
 node bin/runnel.mjs compare --text examples/interrupted.json examples/recovered.json
 node bin/runnel.mjs trace --text examples/interrupted.json archive
+node bin/runnel.mjs bottlenecks examples/interrupted.json
 ```
 
 Omit `--text` when piping a report into another tool. All three commands
 write versioned JSON by default. The comparison prints only changed recorded
 observations and dependency gates.
+
+Start with `bottlenecks` when you do not know which job to look at. It ranks
+direct prerequisites by how many queued or unobserved jobs they affect. In the
+example, `test` blocks `publish`; `publish` itself is still unknown, not a
+recorded failure. Counts show direct impact, not a critical path or time lost.
 
 Use `trace` to follow a selected job upstream. In the example, `archive`
 is directly waiting on `publish`; the trace also shows the recorded failure

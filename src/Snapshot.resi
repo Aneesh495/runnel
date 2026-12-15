@@ -18,3 +18,6 @@ let traceText: (JSON.t, string) => result<string, string>
 
 /** Validate snapshot structure and topology without generating a report. */
 let validate: JSON.t => result<unit, string>
+
+/** Rank direct prerequisites by affected queued or unknown jobs in a terminal report. */
+let bottlenecksText: JSON.t => result<string, string>

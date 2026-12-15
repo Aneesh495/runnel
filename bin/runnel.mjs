@@ -2,7 +2,7 @@
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import * as actions from "../src/ActionsImport.res.mjs";
-import {compare, compareText, explain, explainText, trace, traceText} from "../src/Snapshot.res.mjs";
+import {bottlenecksText, compare, compareText, explain, explainText, trace, traceText} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
 // from job IDs before writing into a terminal. Only report row breaks survive.
@@ -182,6 +182,15 @@ function main(args) {
     const render = comparisonTextMode ? compareText : compare;
     return print(render(before.value, after.value), comparisonTextMode);
   }
+  if (args[0] === "bottlenecks") {
+    if (args.length !== 2 || !args[1] || args[1].startsWith("-")) {
+      console.error("usage: runnel bottlenecks SNAPSHOT.json");
+      return 64;
+    }
+    const snapshot = readSnapshot(args[1]);
+    if (snapshot.error) return fail(snapshot.error, true);
+    return print(bottlenecksText(snapshot.value), true);
+  }
   const traceTextMode = args.length === 4 && args[1] === "--text";
   if (args[0] === "trace" && (traceTextMode || (args.length === 3 && args[1] !== "--text"))) {
     const snapshot = readSnapshot(args[traceTextMode ? 2 : 1]);
@@ -190,7 +199,7 @@ function main(args) {
     const report = render(snapshot.value, args[traceTextMode ? 3 : 2]);
     return report.TAG === "Error" ? fail(report._0, true) : print(report, traceTextMode);
   }
-  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...] | runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE... | runnel record-actions RUN_ID ATTEMPT MAP PAGE... | runnel import-recorded-actions MANIFEST MAP PAGE... | runnel compare-recorded-actions [--text] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...");
+  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel bottlenecks SNAPSHOT.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...] | runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE... | runnel record-actions RUN_ID ATTEMPT MAP PAGE... | runnel import-recorded-actions MANIFEST MAP PAGE... | runnel compare-recorded-actions [--text] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...");
   return 64;
 }
 
