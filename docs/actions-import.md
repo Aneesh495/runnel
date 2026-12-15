@@ -61,9 +61,9 @@ To catch an accidental edit or page mix-up after exporting, record the run ID
 and attempt number you used in the GitHub API request:
 
 ```sh
-node bin/runnel.mjs record-actions 750001 1 examples/actions/map.json \\
+node bin/runnel.mjs record-actions 750001 1 examples/actions/map.json \
   examples/actions/page-1.json examples/actions/page-2.json > attempt-1.json
-node bin/runnel.mjs import-recorded-actions attempt-1.json examples/actions/map.json \\
+node bin/runnel.mjs import-recorded-actions attempt-1.json examples/actions/map.json \
   examples/actions/page-1.json examples/actions/page-2.json > capture.json
 ```
 
@@ -88,11 +88,11 @@ Record both exports as above, supplying the run ID and the attempt number
 actually used for each export. Then pass the earlier capture first:
 
 ```sh
-node bin/runnel.mjs record-actions 750001 3 examples/actions/retry-map.json \\
+node bin/runnel.mjs record-actions 750001 3 examples/actions/retry-map.json \
   examples/actions/retry-page.json > attempt-3.json
-node bin/runnel.mjs compare-recorded-actions --text \\
-  attempt-1.json examples/actions/map.json examples/actions/page-1.json \\
-  examples/actions/page-2.json -- attempt-3.json examples/actions/retry-map.json \\
+node bin/runnel.mjs compare-recorded-actions --text \
+  attempt-1.json examples/actions/map.json examples/actions/page-1.json \
+  examples/actions/page-2.json -- attempt-3.json examples/actions/retry-map.json \
   examples/actions/retry-page.json
 ```
 
@@ -166,6 +166,37 @@ observations. Leaving page 2 out of the recording command fails instead of
 turning a missing row into a skipped job. This fixture preserves one
 attempt, so there is no retry comparison to infer from it. Use the two
 captures in the preceding example to try the comparison command.
+
+## Replay a real deployment rerun offline
+
+The two captures in `examples/actions/pages-rerun/` come from attempts 1 and
+2 of the same [Skein Pages run](https://github.com/Aneesh495/skein/actions/runs/49493913809).
+Both were completed at the same commit. The
+[workflow at that commit](https://github.com/Aneesh495/skein/blob/5a5b7183c14cdefa17d05b018b5acab1bcef19a0/.github/workflows/pages.yml)
+has one job, `deploy`, with no prerequisites. The attempt-specific API
+responses each returned exactly one row. The fixture retains only the
+fields Runnel reads. Job IDs differ between attempts, but both map to the
+same logical job. The raw API responses and logs are not bundled.
+
+Run from the checkout root after building:
+
+```sh
+fixture=examples/actions/pages-rerun
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+for attempt in 1 2; do
+  node bin/runnel.mjs record-actions 49493913809 "$attempt" \
+    "$fixture/map-$attempt.json" "$fixture/jobs-$attempt.json" > "$scratch/attempt-$attempt.json"
+done
+node bin/runnel.mjs compare-recorded-actions --text \
+  "$scratch/attempt-1.json" "$fixture/map-1.json" "$fixture/jobs-1.json" -- \
+  "$scratch/attempt-2.json" "$fixture/map-2.json" "$fixture/jobs-2.json"
+```
+
+The comparison shows `deploy` changed from observed failure to observed
+success. Running it with `--impact` instead reports no change in direct
+prerequisite impact. The job ran in both attempts; Runnel does not identify
+the reason for the earlier failure or make claims about other runs.
 
 ## Rank a shared gate before tracing one job
 

@@ -212,3 +212,33 @@ test("unchanged direct impact is explicit and mismatched captures emit no report
   const recorded = create("incompatible-manifest.json", accepted(record("750001", "4", incompatible, retryPage)));
   rejected(impact(before, [recorded, incompatible, retryPage]), /incompatible workflow: "publish" dependencies differ/);
 });
+
+test("a real Pages rerun changes the deployment observation, not prerequisite impact", t => {
+  const create = scratch(t);
+  const root = "examples/actions/pages-rerun";
+  const runId = "49493913809";
+  const capture = attempt => {
+    const mapping = `${root}/map-${attempt}.json`;
+    const page = `${root}/jobs-${attempt}.json`;
+    const manifest = create(`attempt-${attempt}.json`,
+      accepted(record(runId, String(attempt), mapping, page)));
+    return [manifest, mapping, page];
+  };
+  const before = capture(1);
+  const after = capture(2);
+  const args = [...before, "--", ...after];
+  assert.deepEqual(JSON.parse(accepted(cli("compare-recorded-actions", ...args))), {
+    version: 1,
+    declared_attempts: {run_id: 49493913809, before: 1, after: 2},
+    comparison: {version: 1, changes: [{
+      id: "deploy", observation: {before: "failure", after: "success"},
+    }]},
+  });
+  assert.match(accepted(cli("compare-recorded-actions", "--text", ...args)),
+    /"deploy":\n  observed: failure -> success/);
+  assert.match(accepted(cli("compare-recorded-actions", "--impact", ...args)),
+    /No direct prerequisite impact changes\./);
+  rejected(cli("compare-recorded-actions", ...after, "--", ...before), /must precede/);
+  rejected(cli("compare-recorded-actions", ...before, "--", after[0], after[1], before[2]),
+    /after: digest mismatch for page 1/);
+});
