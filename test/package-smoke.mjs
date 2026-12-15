@@ -73,6 +73,16 @@ try {
     "--", "after.json", ...later);
   assert.match(impact, /"test": 1 -> 0; removed "publish"/);
 
+  cpSync(join(root, "examples/actions/pages-rerun"), join(stage, "pages-rerun"), {recursive: true});
+  const capture = attempt => {
+    const inputs = [`pages-rerun/map-${attempt}.json`, `pages-rerun/jobs-${attempt}.json`];
+    const manifest = `pages-attempt-${attempt}.json`;
+    writeFileSync(join(stage, manifest), cli("record-actions", "49493913809", String(attempt), ...inputs));
+    return [manifest, ...inputs];
+  };
+  const pagesRetry = cli("compare-recorded-actions", "--text", ...capture(1), "--", ...capture(2));
+  assert.match(pagesRetry, /"deploy":\n  observed: failure -> success/);
+
   const parallelPage = join(stage, parallel[2]);
   writeFileSync(parallelPage, readFileSync(parallelPage, "utf8") + "\n");
   const refusedRank = run(exe, [...prefix, "bottlenecks-recorded-actions",
