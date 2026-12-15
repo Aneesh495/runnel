@@ -83,6 +83,19 @@ try {
   const pagesRetry = cli("compare-recorded-actions", "--text", ...capture(1), "--", ...capture(2));
   assert.match(pagesRetry, /"deploy":\n  observed: failure -> success/);
 
+  const rerun = "failed-jobs-rerun";
+  cpSync(join(root, "examples/actions", rerun), join(stage, rerun), {recursive: true});
+  const recordRerun = attempt => {
+    const inputs = [join(rerun, `map-${attempt}.json`), join(rerun, `jobs-${attempt}.json`)];
+    const manifest = `failed-jobs-attempt-${attempt}.json`;
+    writeFileSync(join(stage, manifest), cli("record-actions", "49532475089", String(attempt), ...inputs));
+    return [manifest, ...inputs];
+  };
+  const rerunReport = cli("compare-recorded-actions", "--text", ...recordRerun(1), "--", ...recordRerun(2));
+  assert.match(rerunReport, /Saved run_attempt coverage: before 2\/2 jobs; after 2\/2 jobs\./);
+  assert.match(rerunReport, /"browser-smoke":\n  observed: failure -> success/);
+  assert.doesNotMatch(rerunReport, /"core"/);
+
   const platformFixture = "platform gate rerun";
   cpSync(join(root, "examples/actions/platform-gate-rerun"), join(stage, platformFixture), {recursive: true});
   const recordPlatform = attempt => {
@@ -132,7 +145,7 @@ try {
   const rejected = run(exe, [...prefix, "import-recorded-actions", "manifest.json", ...inputs], stage, 2);
   assert.equal(rejected.stdout, "");
   assert.match(rejected.stderr, /digest mismatch for page 1/);
-  console.log(`Installed ${artifact.filename}: offline inventory, record, import, snapshot and capture trace, bottlenecks, impact comparison, platform rerun replay and changed-page rejection passed.`);
+  console.log(`Installed ${artifact.filename}: offline inventory, record, import, snapshot and capture trace, bottlenecks, impact comparison, real and synthetic rerun replay, and changed-page rejection passed.`);
 } finally {
   rmSync(stage, {recursive: true, force: true});
 }

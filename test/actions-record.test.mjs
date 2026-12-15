@@ -345,3 +345,33 @@ test("an available-only subset of the failed-job rerun cannot stand in for the f
   rejected(cli("compare-recorded-actions", before, beforeMap, beforePage,
     "--", partial, mappedSubset, availableSubset), /incompatible workflow: jobs differ/);
 });
+
+test("recorded text shows metadata coverage for the real failed-job rerun without claiming execution", t => {
+  const create = scratch(t);
+  const fixture = "examples/actions/failed-jobs-rerun";
+  const capture = number => {
+    const inputs = [`${fixture}/map-${number}.json`, `${fixture}/jobs-${number}.json`];
+    return [create(`coverage-${number}.json`,
+      accepted(record("49532475089", String(number), ...inputs))), ...inputs];
+  };
+  const args = [...capture(1), "--", ...capture(2)];
+  for (const mode of ["--text", "--impact"]) {
+    const report = accepted(cli("compare-recorded-actions", mode, ...args));
+    assert.match(report, /Saved run_attempt coverage: before 2\/2 jobs; after 2\/2 jobs\./);
+    assert.match(report, /does not prove execution or authenticity/);
+    assert.doesNotMatch(report, /"core"/);
+  }
+});
+
+test("partial metadata counts each job once, including a job tagged in overlapping saved pages", t => {
+  const {create, after} = pair(t);
+  const first = withAttempts(create, pages[0], "one-tag.json", [1]);
+  const overlap = create("overlap.json", JSON.stringify({
+    ...JSON.parse(readFileSync(first, "utf8")),
+    jobs: JSON.parse(readFileSync(first, "utf8")).jobs.slice(0, 1),
+  }));
+  const beforeInputs = [map, first, pages[1], overlap];
+  const manifest = create("partial-coverage.json", accepted(record("750001", "1", ...beforeInputs)));
+  const report = accepted(cli("compare-recorded-actions", "--text", manifest, ...beforeInputs, "--", ...after));
+  assert.match(report, /Saved run_attempt coverage: before 1\/4 jobs; after 0\/4 jobs\./);
+});
