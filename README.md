@@ -66,6 +66,9 @@ See [the capture format and example](docs/actions-import.md). Use
 recorded capture, without writing an intermediate snapshot.
 Use `compare-recorded-actions --impact` to see which direct affected-job
 sets changed between two recorded attempts.
+A synthetic 802-job regression case exercises that comparison across nine saved
+pages per attempt, with different page boundaries, page order, and mapping order.
+It checks exact output and equal-size changes, not a throughput guarantee.
 
 Use `compare-actions` to compare two saved attempts of one run, even when
 provider job IDs change. It refuses mismatched topology and keeps recorded
