@@ -38,7 +38,8 @@ Unfinished or unknown:
   running: "archive" -> "publish" -> "scan"
 ```
 
-Use Node.js 24. The ReScript compiler is pinned in the lockfile. The test cases
+Use Node.js 24. CI uses the exact version in `.node-version`. The ReScript
+compiler is pinned in the lockfile. The test cases
 call the compiled core rather than reimplementing the classifier in JavaScript.
 See [graph validation](docs/graph.md) for the exact ordering and error rules.
 See [saved snapshots](docs/snapshot.md) to bring your own workflow data.
@@ -77,3 +78,7 @@ npm install --ignore-scripts /path/to/runnel/runnel-0.1.0.tgz
 The tarball contains the CLI and its compiled modules. The source checkout
 contains the examples and development docs. This is a local package, not a
 published npm release.
+
+The verification workflow runs the source tests and demo separately from the
+offline installed-package check. Each job starts from its own clean checkout
+and installs only the locked dependencies, with lifecycle scripts disabled.
