@@ -136,6 +136,12 @@ verifies the bytes it actually parses, then emits the same snapshot as
 The attempt number is your record of what you fetched. Recording and replay both
 reject a declaration that contradicts a saved job's `run_attempt`. When the
 field is omitted, validation cannot detect a mix-up from attempt metadata alone.
+To see every job, run `runnel explain-recorded-actions --text MANIFEST MAP PAGE...`
+directly. It refuses changed mapping or page bytes before writing a report.
+Omit `--text` for the same JSON as `explain` on the imported snapshot. The
+text heading labels the manifest's attempt as a declaration, not proof of where
+the saved data came from.
+
 A manifest cannot prove the response came from GitHub or protect against
 someone replacing both the manifest and the files. Keep the original manifest separately if you need a stable
 reference. The legacy import and comparison commands still take raw pages.

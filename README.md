@@ -66,6 +66,9 @@ Start with [the job inventory walkthrough](docs/actions-import.md#start-with-job
 if you have saved pages but no dependency map yet. Use
 `bottlenecks-recorded-actions` to rank shared prerequisites directly from a
 recorded capture, without writing an intermediate snapshot.
+Use `explain-recorded-actions --text MANIFEST MAP PAGE...` for the full job
+report without first exporting a snapshot. The default JSON has the same
+schema and order as `explain` on the imported snapshot.
 Use `trace-recorded-actions --text JOB_ID MANIFEST MAP PAGE...` to follow one
 job directly. In the [Grid Logic release example](docs/actions-import.md#trace-a-real-skipped-release),
 GitHub recorded publication as skipped; the reviewed map separately explains
