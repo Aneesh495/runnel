@@ -73,6 +73,8 @@ It checks exact output and equal-size changes, not a throughput guarantee.
 Use `compare-actions` to compare two saved attempts of one run, even when
 provider job IDs change. It refuses mismatched topology and keeps recorded
 recovery separate from a downstream job merely becoming ready.
+The [failed-job rerun example](docs/actions-import.md#replay-a-failed-job-rerun-without-counting-carried-results-as-work)
+shows why a new attempt row is not proof that the job ran again.
 
 ### Try the local package
 
