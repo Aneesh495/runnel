@@ -70,11 +70,14 @@ let decodeObservation = (fields, path): observed => {
   {status, conclusion, snapshot}
 }
 
+type attemptCoverage = {taggedJobs: int, totalJobs: int}
+
 let decodePages = (pages, runId, runLabel, declaredAttempt, includeNames) => {
   let observations = Belt.MutableMap.String.make()
   let names = Belt.MutableMap.String.make()
   let expected = ref(None)
   let observedAttempt = ref(None)
+  let taggedJobs = Belt.MutableSet.String.make()
   require(pages->Array.length != 0, "expected at least one page")
 
   pages->Array.forEachWithIndex((page, pageIndex) => {
@@ -122,6 +125,7 @@ let decodePages = (pages, runId, runLabel, declaredAttempt, includeNames) => {
             require(n == attempt, label ++ " differs from earlier job run_attempt (" ++ integerKey(n) ++ ")")
           | None => observedAttempt.contents = Some(attempt)
           }
+          taggedJobs->Belt.MutableSet.String.add(key)
         }
         let current = decodeObservation(fields, path)
         switch observations->Belt.MutableMap.String.get(key) {
@@ -145,12 +149,12 @@ let decodePages = (pages, runId, runLabel, declaredAttempt, includeNames) => {
   | Some(_) => ()
   | None => fail("expected at least one page")
   }
-  (observations, names, observedAttempt.contents)
+  (observations, names, observedAttempt.contents, {taggedJobs: taggedJobs->Belt.MutableSet.String.size, totalJobs: actual})
 }
 
 let inventory = (runId, attempt, pages) => {
   try {
-    let (observations, names, observedAttempt) = decodePages(
+    let (observations, names, observedAttempt, _) = decodePages(
       pages, runId, "declared run", Some(attempt), true,
     )
     let ordered = observations->Belt.MutableMap.String.toArray
@@ -187,7 +191,7 @@ let decodeCapture = (mapping, pages, declaredAttempt) => {
     require(number(map, "version", "map", 1.0) == 1.0, "map.version: expected 1")
     let runId = number(map, "run_id", "map", 1.0)
     let definitions = array(pick(map, "jobs", "map"), "map.jobs")
-    let (observations, _, _) = decodePages(pages, runId, "map.run_id", declaredAttempt, false)
+    let (observations, _, _, coverage) = decodePages(pages, runId, "map.run_id", declaredAttempt, false)
     let mappings = Belt.MutableSet.String.make()
 
     let jobs = definitions->Array.mapWithIndex((value, index) => {
@@ -225,35 +229,55 @@ let decodeCapture = (mapping, pages, declaredAttempt) => {
       ])
     )
     let snapshot = obj([("version", JSON.Encode.int(1)), ("jobs", JSON.Encode.array(rows))])
-    Snapshot.validate(snapshot)->Result.map(() => (runId, snapshot))
+    Snapshot.validate(snapshot)->Result.map(() => (runId, snapshot, coverage))
   } catch {
   | InvalidCapture(message) => Error(message)
   }
 }
 
 let run = (mapping, pages, declaredAttempt) =>
-  decodeCapture(mapping, pages, declaredAttempt)->Result.map(((_, snapshot)) => snapshot)
+  decodeCapture(mapping, pages, declaredAttempt)->Result.map(((_, snapshot, _)) => snapshot)
 
 let compareAttempts = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, render) =>
   switch decodeCapture(beforeMap, beforePages, beforeAttempt) {
   | Error(message) => Error("before: " ++ message)
-  | Ok((beforeId, before)) =>
+  | Ok((beforeId, before, beforeCoverage)) =>
     switch decodeCapture(afterMap, afterPages, afterAttempt) {
     | Error(message) => Error("after: " ++ message)
-    | Ok((afterId, after)) =>
+    | Ok((afterId, after, afterCoverage)) =>
       if beforeId != afterId {
         Error("attempt comparison requires the same run_id")
       } else {
-        render(before, after)
+        render(before, after, beforeCoverage, afterCoverage)
       }
     }
   }
 
 let compare = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) =>
-  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, Snapshot.compare)
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, (before, after, _, _) =>
+    Snapshot.compare(before, after)
+  )
 
 let compareText = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) =>
-  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, Snapshot.compareText)
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, (before, after, _, _) =>
+    Snapshot.compareText(before, after)
+  )
 
-let compareImpactText = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) =>
-  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, Snapshot.compareImpactText)
+let coverageText = (coverage: attemptCoverage) =>
+  Int.toString(coverage.taggedJobs) ++ "/" ++ Int.toString(coverage.totalJobs) ++ " jobs"
+
+let compareRecordedText = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, impact) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, (
+    before, after, beforeCoverage, afterCoverage,
+  ) => {
+    let render = impact ? Snapshot.compareImpactText : Snapshot.compareText
+    render(before, after)->Result.map(report => {
+      if beforeCoverage.taggedJobs == 0 && afterCoverage.taggedJobs == 0 {
+        report
+      } else {
+        "Saved run_attempt coverage: before " ++ coverageText(beforeCoverage) ++
+        "; after " ++ coverageText(afterCoverage) ++ ".\n" ++
+        "Matching metadata does not prove execution or authenticity.\n\n" ++ report
+      }
+    })
+  })

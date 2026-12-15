@@ -205,9 +205,11 @@ function main(args) {
       }
       declaration = {run_id: earlier.run_id, before: earlier.attempt, after: later.attempt};
     }
-    const render = impact ? actions.compareImpactText : textMode ? actions.compareText : actions.compare;
-    const result = render(before.map, before.pages, after.map, after.pages,
-      before.manifest?.attempt, after.manifest?.attempt);
+    const inputs = [before.map, before.pages, after.map, after.pages,
+      before.manifest?.attempt, after.manifest?.attempt];
+    const result = recorded && textMode
+      ? actions.compareRecordedText(...inputs, impact)
+      : (textMode ? actions.compareText : actions.compare)(...inputs);
     if (result.TAG === "Error") return fail(result._0, true);
     if (!recorded) return print(result, textMode);
     if (textMode) {

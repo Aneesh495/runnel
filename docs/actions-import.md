@@ -285,6 +285,14 @@ node bin/runnel.mjs compare-recorded-actions --text \
   "$scratch/2.json" "$fixture/map-2.json" "$fixture/jobs-2.json"
 ```
 
+Both saved captures have matching `run_attempt` metadata for 2/2 distinct
+jobs. The text and impact reports show this coverage alongside the declared
+attempt numbers. A job present on overlapping pages counts once. If one
+capture has no job-level metadata, its count is zero; if neither capture
+contains any, only the declaration is shown. These counts describe the saved
+rows, not whether the files are authentic or the jobs executed. The JSON
+comparison contract is unchanged.
+
 Only `browser-smoke` changes observed outcome, from failure to success.
 Unchanged `core` success is omitted, and there is no prerequisite impact
 change. Runnel does not read timing fields or label an unchanged result as

@@ -9,8 +9,8 @@ let compare: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, optio
 
 let compareText: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, option<float>) => result<string, string>
 
-/** Compare direct affected-job sets for two complete captures of the same run. */
-let compareImpactText: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, option<float>) => result<string, string>
+/** Render observed changes or direct impact with optional saved metadata coverage. */
+let compareRecordedText: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, option<float>, bool) => result<string, string>
 
 /** List observed numeric job identities without interpreting names as graph edges. */
 let inventory: (float, float, array<JSON.t>) => result<JSON.t, string>

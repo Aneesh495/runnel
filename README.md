@@ -91,7 +91,9 @@ shows how to spot a different failed prerequisite when the package stays queued.
 `npm run test:package` builds and tests an npm tarball in a fresh temporary
 directory. It installs the compiled tool and its pinned ReScript runtime
 offline, then runs the installed command without the compiler or source tree.
-That smoke test also replays the two captures from the platform-gate example.
+That smoke test also replays the two captures from the platform-gate
+example and the real failed-job rerun. It checks that matching attempt tags
+do not turn an unchanged result into a reported execution.
 
 To try the package yourself with Node.js 24, run `npm ci --ignore-scripts`
 and `npm pack` from this checkout. Then, in a separate working directory:
