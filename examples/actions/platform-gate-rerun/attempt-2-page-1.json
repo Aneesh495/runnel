@@ -1,0 +1,21 @@
+{
+  "total_count": 4,
+  "jobs": [
+    {
+      "id": 830721,
+      "run_id": 750007,
+      "run_attempt": 2,
+      "name": "verify-linux",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 830722,
+      "run_id": 750007,
+      "run_attempt": 2,
+      "name": "verify-macos",
+      "status": "completed",
+      "conclusion": "failure"
+    }
+  ]
+}

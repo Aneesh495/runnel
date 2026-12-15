@@ -396,3 +396,48 @@ along one shortest upstream path, not every path through the shared
 prerequisite. No credentials are used when recording or replaying these
 local files. For your own capture, redact before recording and keep the
 original pages private when they contain names, links, or runner details.
+
+## Two platform checks, one package gate
+
+"Still blocked" is not the same as "blocked for the same reason." This
+**synthetic** example models a release with independent Linux and macOS
+verification jobs. The package job needs both to succeed. A separate
+summary needs both to finish, even if one fails. The two reviewed maps
+encode those same edges with different numeric job IDs.
+
+Each capture has two pages. In attempt 1, Linux is recorded as failed and
+macOS is still running. In attempt 2, Linux is recorded as successful and
+macOS has failed. Both captures record the package and summary jobs as
+queued. The timestamps and event history are not part of this example.
+
+Run after building, from the repository root:
+
+```sh
+fixture=examples/actions/platform-gate-rerun
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+for attempt in 1 2; do
+  node bin/runnel.mjs list-actions-jobs 750007 "$attempt" \
+    "$fixture/attempt-$attempt-page-1.json" \
+    "$fixture/attempt-$attempt-page-2.json" > "$scratch/inventory-$attempt.json"
+  node bin/runnel.mjs record-actions 750007 "$attempt" "$fixture/map-$attempt.json" \
+    "$fixture/attempt-$attempt-page-1.json" \
+    "$fixture/attempt-$attempt-page-2.json" > "$scratch/attempt-$attempt.json"
+done
+node bin/runnel.mjs compare-recorded-actions --impact \
+  "$scratch/attempt-1.json" "$fixture/map-1.json" \
+  "$fixture/attempt-1-page-1.json" "$fixture/attempt-1-page-2.json" -- \
+  "$scratch/attempt-2.json" "$fixture/map-2.json" \
+  "$fixture/attempt-2-page-1.json" "$fixture/attempt-2-page-2.json"
+node bin/runnel.mjs trace-recorded-actions --text package \
+  "$scratch/attempt-2.json" "$fixture/map-2.json" \
+  "$fixture/attempt-2-page-1.json" "$fixture/attempt-2-page-2.json"
+```
+
+The impact report removes `package` from the failed Linux check's set and
+adds it to the failed macOS check's set. The package is still observed as
+queued; tracing it names the macOS result in the modeled gate. Substitute
+`--text` for `--impact` to see that the summary's all-settled gate is
+now ready, but its recorded observation did not change. This suggests
+which recorded prerequisite to inspect next. It does not tell us why the
+scheduler left either job queued or whether it started later.

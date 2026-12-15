@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "run_id": 750007,
+  "jobs": [
+    {
+      "job_id": 830711,
+      "id": "verify-linux",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830712,
+      "id": "verify-macos",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830713,
+      "id": "package",
+      "needs": [
+        "verify-linux",
+        "verify-macos"
+      ],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830714,
+      "id": "build-summary",
+      "needs": [
+        "verify-linux",
+        "verify-macos"
+      ],
+      "condition": "all-settled"
+    }
+  ]
+}

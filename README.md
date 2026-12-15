@@ -83,6 +83,8 @@ The [failed-job rerun example](docs/actions-import.md#replay-a-failed-job-rerun-
 shows why a new attempt row is not proof that the job ran again. The
 [release matrix example](docs/actions-import.md#expand-a-real-matrix-dependency)
 shows how to map both native builds into one publish gate.
+The [two-platform rerun](docs/actions-import.md#two-platform-checks-one-package-gate)
+shows how to spot a different failed prerequisite when the package stays queued.
 
 ### Try the local package
 
