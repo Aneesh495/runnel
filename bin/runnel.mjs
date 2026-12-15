@@ -97,11 +97,61 @@ function readRecordedCapture([manifestFile, ...captureFiles]) {
   return {...readCapture(captureFiles, manifest.value), manifest: manifest.value};
 }
 
+const commandGroups = [
+  ["Snapshots", [
+    ["explain", "[--text] SNAPSHOT.json", "Show each job’s recorded observation and its dependency gate."],
+    ["trace", "[--text] SNAPSHOT.json JOB_ID", "Follow one job upstream to recorded failures and unfinished prerequisites."],
+    ["bottlenecks", "SNAPSHOT.json", "Rank direct prerequisites by the number of jobs they affect."],
+    ["compare", "[--text] BEFORE.json AFTER.json", "Show changed observations and gates between snapshots."],
+  ]],
+  ["Saved GitHub Actions pages", [
+    ["list-actions-jobs", "RUN_ID ATTEMPT PAGE...", "List observed jobs before writing an explicit dependency map."],
+    ["import-actions", "MAP PAGE...", "Convert reviewed mappings and saved job pages into a snapshot."],
+    ["compare-actions", "[--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE...", "Compare two mapped captures of the same workflow run."],
+    ["record-actions", "RUN_ID ATTEMPT MAP PAGE...", "Validate a capture and print a digest manifest without altering the inputs."],
+  ]],
+  ["Recorded GitHub Actions captures", [
+    ["import-recorded-actions", "MANIFEST MAP PAGE...", "Verify capture digests and output a snapshot."],
+    ["explain-recorded-actions", "[--text] MANIFEST MAP PAGE...", "Verify the capture and show every job’s observation and gate."],
+    ["trace-recorded-actions", "[--text] JOB_ID MANIFEST MAP PAGE...", "Verify the capture and follow one job upstream."],
+    ["bottlenecks-recorded-actions", "MANIFEST MAP PAGE...", "Verify the capture and rank direct prerequisites."],
+    ["compare-recorded-actions", "[--text | --impact] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...",
+      "Compare attempts of one run. --impact shows changed affected-job sets. An attempt number does not prove a job ran again."],
+  ]],
+];
+const commandHelp = new Map(commandGroups.flatMap(([, commands]) =>
+  commands.map(([name, signature, description]) => [name, {signature, description}])));
+const topHelp = [
+  "Runnel inspects saved workflow runs offline. It never launches jobs or infers missing observations.",
+  ...commandGroups.flatMap(([label, commands]) => ["", label + ":",
+    ...commands.map(([name, , description]) => `  ${name.padEnd(30)} ${description}`)]),
+  "", "Run runnel help COMMAND for arguments and options.",
+].join("\n");
+
+function usage(command) {
+  const details = commandHelp.get(command);
+  if (details) console.error(`usage: runnel ${command} ${details.signature}`);
+  else console.error("usage: runnel COMMAND [ARGS] (e.g. runnel explain SNAPSHOT.json); see runnel --help");
+  return 64;
+}
+
 function main(args) {
+  const [command, option] = args;
+  const isHelp = argument => argument === "-h" || argument === "--help";
+  if (args.length === 1 && (isHelp(command) || command === "help")) {
+    console.log(topHelp);
+    return 0;
+  }
+  if (args.length === 2 && (command === "help" || isHelp(option))) {
+    const name = command === "help" ? option : command;
+    const details = commandHelp.get(name);
+    if (!details) return usage();
+    console.log(`Usage: runnel ${name} ${details.signature}\n\n${details.description}`);
+    return 0;
+  }
   if (args[0] === "list-actions-jobs") {
     if (args.length < 4) {
-      console.error("usage: runnel list-actions-jobs RUN_ID ATTEMPT PAGE...");
-      return 64;
+      return usage("list-actions-jobs");
     }
     const runId = numberFromArgument(args[1]);
     if (!positiveInteger(runId)) return fail("run ID must be a positive safe integer", true);
@@ -142,8 +192,7 @@ function main(args) {
     const textMode = args[1] === "--text";
     const files = args.slice(textMode ? 2 : 1);
     if (files.length < 3 || files.includes("--text")) {
-      console.error("usage: runnel explain-recorded-actions [--text] MANIFEST MAP PAGE...");
-      return 64;
+      return usage("explain-recorded-actions");
     }
     const capture = readRecordedCapture(files);
     if (capture.error) return fail(capture.error, true);
@@ -160,8 +209,7 @@ function main(args) {
     const textMode = args[1] === "--text";
     const [jobId, ...files] = args.slice(textMode ? 2 : 1);
     if (!jobId || jobId === "--text" || files.length < 3 || files.includes("--text")) {
-      console.error("usage: runnel trace-recorded-actions [--text] JOB_ID MANIFEST MAP PAGE...");
-      return 64;
+      return usage("trace-recorded-actions");
     }
     const capture = readRecordedCapture(files);
     if (capture.error) return fail(capture.error, true);
@@ -173,8 +221,7 @@ function main(args) {
   }
   if (args[0] === "bottlenecks-recorded-actions") {
     if (args.length < 4 || args.slice(1).includes("--text")) {
-      console.error("usage: runnel bottlenecks-recorded-actions MANIFEST MAP PAGE...");
-      return 64;
+      return usage("bottlenecks-recorded-actions");
     }
     const capture = readRecordedCapture(args.slice(1));
     if (capture.error) return fail(capture.error, true);
@@ -201,10 +248,7 @@ function main(args) {
     const minimum = recorded ? 3 : 2;
     if (split < minimum || files.length - split - 1 < minimum ||
         split !== files.lastIndexOf("--") || files.includes("--text") || files.includes("--impact")) {
-      const manifest = recorded ? "BEFORE_MANIFEST " : "";
-      const afterManifest = recorded ? "AFTER_MANIFEST " : "";
-      console.error(`usage: runnel ${args[0]} ${recorded ? "[--text | --impact]" : "[--text]"} ${manifest}BEFORE_MAP BEFORE_PAGE... -- ${afterManifest}AFTER_MAP AFTER_PAGE...`);
-      return 64;
+      return usage(command);
     }
     const read = recorded ? readRecordedCapture : readCapture;
     const before = read(files.slice(0, split));
@@ -254,8 +298,7 @@ function main(args) {
   }
   if (args[0] === "bottlenecks") {
     if (args.length !== 2 || !args[1] || args[1].startsWith("-")) {
-      console.error("usage: runnel bottlenecks SNAPSHOT.json");
-      return 64;
+      return usage("bottlenecks");
     }
     const snapshot = readSnapshot(args[1]);
     if (snapshot.error) return fail(snapshot.error, true);
@@ -269,8 +312,7 @@ function main(args) {
     const report = render(snapshot.value, args[traceTextMode ? 3 : 2]);
     return report.TAG === "Error" ? fail(report._0, true) : print(report, traceTextMode);
   }
-  console.error("usage: runnel explain [--text] SNAPSHOT.json | runnel compare [--text] BEFORE.json AFTER.json | runnel bottlenecks SNAPSHOT.json | runnel trace [--text] SNAPSHOT.json JOB_ID | runnel import-actions MAP.json PAGE.json [PAGE.json ...] | runnel compare-actions [--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE... | runnel list-actions-jobs RUN_ID ATTEMPT PAGE... | runnel record-actions RUN_ID ATTEMPT MAP PAGE... | runnel import-recorded-actions MANIFEST MAP PAGE... | runnel explain-recorded-actions [--text] MANIFEST MAP PAGE... | runnel trace-recorded-actions [--text] JOB_ID MANIFEST MAP PAGE... | runnel bottlenecks-recorded-actions MANIFEST MAP PAGE... | runnel compare-recorded-actions [--text | --impact] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...");
-  return 64;
+  return usage(command);
 }
 
 process.exitCode = main(process.argv.slice(2));
