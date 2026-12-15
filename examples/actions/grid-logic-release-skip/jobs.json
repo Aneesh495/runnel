@@ -1,0 +1,19 @@
+{
+  "total_count": 2,
+  "jobs": [
+    {
+      "id": 150970654792,
+      "run_id": 49079369000,
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "id": 150971071655,
+      "run_id": 49079369000,
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "skipped"
+    }
+  ]
+}

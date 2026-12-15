@@ -83,6 +83,18 @@ try {
   const pagesRetry = cli("compare-recorded-actions", "--text", ...capture(1), "--", ...capture(2));
   assert.match(pagesRetry, /"deploy":\n  observed: failure -> success/);
 
+  cpSync(join(root, "examples/actions/grid-logic-release-skip"), join(stage, "grid-release"), {recursive: true});
+  const grid = ["grid-release/map.json", "grid-release/jobs.json"];
+  writeFileSync(join(stage, "grid-manifest.json"), cli("record-actions", "49079369000", "1", ...grid));
+  const skipped = cli("trace-recorded-actions", "--text", "publish-release", "grid-manifest.json", ...grid);
+  assert.match(skipped, /"publish-release": observed skipped; gate blocked by "build-assets"/);
+  const gridPage = join(stage, grid[1]);
+  writeFileSync(gridPage, readFileSync(gridPage, "utf8") + "\n");
+  const refusedTrace = run(exe, [...prefix, "trace-recorded-actions", "publish-release",
+    "grid-manifest.json", ...grid], stage, 2);
+  assert.equal(refusedTrace.stdout, "");
+  assert.match(refusedTrace.stderr, /digest mismatch for page 1/);
+
   const parallelPage = join(stage, parallel[2]);
   writeFileSync(parallelPage, readFileSync(parallelPage, "utf8") + "\n");
   const refusedRank = run(exe, [...prefix, "bottlenecks-recorded-actions",
@@ -95,7 +107,7 @@ try {
   const rejected = run(exe, [...prefix, "import-recorded-actions", "manifest.json", ...inputs], stage, 2);
   assert.equal(rejected.stdout, "");
   assert.match(rejected.stderr, /digest mismatch for page 1/);
-  console.log(`Installed ${artifact.filename}: offline record, import, trace, bottlenecks, impact comparison and changed-page rejection passed.`);
+  console.log(`Installed ${artifact.filename}: offline record, import, snapshot and capture trace, bottlenecks, impact comparison and changed-page rejection passed.`);
 } finally {
   rmSync(stage, {recursive: true, force: true});
 }
