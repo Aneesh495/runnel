@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "run_id": 750003,
+  "jobs": [
+    {
+      "job_id": 830301,
+      "id": "validate-lockfile",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830302,
+      "id": "build-linux",
+      "needs": [
+        "validate-lockfile"
+      ],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830303,
+      "id": "build-macos",
+      "needs": [
+        "validate-lockfile"
+      ],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830304,
+      "id": "integration-linux",
+      "needs": [
+        "build-linux"
+      ],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830305,
+      "id": "docs",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830306,
+      "id": "diagnostic-summary",
+      "needs": [
+        "validate-lockfile",
+        "docs"
+      ],
+      "condition": "all-settled"
+    },
+    {
+      "job_id": 830307,
+      "id": "package",
+      "needs": [
+        "integration-linux",
+        "build-macos"
+      ],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830308,
+      "id": "compatibility",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830309,
+      "id": "publish",
+      "needs": [
+        "package",
+        "compatibility"
+      ],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 830310,
+      "id": "docs-preview",
+      "needs": [
+        "docs"
+      ],
+      "condition": "all-succeeded"
+    }
+  ]
+}
