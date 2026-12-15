@@ -124,10 +124,20 @@ try {
     [[150970654792, "failure"], [150971071655, "skipped"]]);
   assert.equal(inventory.declared_attempt, inventory.observed_attempt);
   writeFileSync(join(stage, "grid-manifest.json"), cli("record-actions", "49079369000", "1", ...grid));
+  const gridSnapshot = cli("import-recorded-actions", "grid-manifest.json", ...grid);
+  writeFileSync(join(stage, "grid-snapshot.json"), gridSnapshot);
+  assert.equal(cli("explain-recorded-actions", "grid-manifest.json", ...grid),
+    cli("explain", "grid-snapshot.json"));
+  assert.match(cli("explain-recorded-actions", "--text", "grid-manifest.json", ...grid),
+    /"publish-release": observed skipped; gate blocked by "build-assets"/);
   const skipped = cli("trace-recorded-actions", "--text", "publish-release", "grid-manifest.json", ...grid);
   assert.match(skipped, /"publish-release": observed skipped; gate blocked by "build-assets"/);
   const gridPage = join(stage, grid[1]);
   writeFileSync(gridPage, readFileSync(gridPage, "utf8") + "\n");
+  const refusedExplain = run(exe, [...prefix, "explain-recorded-actions",
+    "grid-manifest.json", ...grid], stage, 2);
+  assert.equal(refusedExplain.stdout, "");
+  assert.match(refusedExplain.stderr, /digest mismatch for page 1/);
   const refusedTrace = run(exe, [...prefix, "trace-recorded-actions", "publish-release",
     "grid-manifest.json", ...grid], stage, 2);
   assert.equal(refusedTrace.stdout, "");
