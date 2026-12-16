@@ -461,3 +461,67 @@ test("recorded trace distinguishes raw conclusions from normalized unknowns", t 
   assert.deepEqual(result.recorded_rows.after,
     {job_id: 830104, status: "completed", conclusion: "neutral", saved_run_attempt: null});
 });
+
+test("a whole-run provider diff shows real changed job IDs separately from modeled changes", t => {
+  const create = scratch(t);
+  const root = "examples/actions/failed-jobs-rerun";
+  const before = [root + "/map-1.json", root + "/jobs-1.json"];
+  const after = [root + "/map-2.json", root + "/jobs-2.json"];
+  const first = create("first.json", accepted(record("49532475089", "1", ...before)));
+  const second = create("second.json", accepted(record("49532475089", "2", ...after)));
+  const args = [first, ...before, "--", second, ...after];
+  const ordinary = JSON.parse(accepted(cli("compare-recorded-actions", ...args)));
+  const result = JSON.parse(accepted(cli("compare-recorded-actions", "--rows-json", ...args)));
+  assert.equal(result.version, 1);
+  assert.deepEqual(result.declared_attempts, ordinary.declared_attempts);
+  assert.deepEqual(result.comparison, ordinary.comparison);
+  assert.deepEqual(result.comparison.changes.map(row => row.id), ["browser-smoke"]);
+  assert.deepEqual(result.recorded_row_changes.map(row => row.id), ["browser-smoke", "core"]);
+  assert.deepEqual(result.recorded_row_changes[1], {
+    id: "core",
+    before: {job_id: 152500084985, status: "completed", conclusion: "success", saved_run_attempt: 1},
+    after: {job_id: 152500881703, status: "completed", conclusion: "success", saved_run_attempt: 2}
+  });
+  assert.deepEqual(Object.keys(result.recorded_row_changes[1]), ["id", "before", "after"]);
+});
+
+test("provider-only changes are retained and unchanged rows omitted across captures", t => {
+  const create = scratch(t);
+  const fixture = "examples/actions/failed-jobs-rerun";
+  const mapping = JSON.parse(readFileSync(fixture + "/map-1.json"));
+  const batch = JSON.parse(readFileSync(fixture + "/jobs-1.json"));
+  const make = (number, conclusion, reverse = false) => {
+    const jobs = batch.jobs.map(row => {
+      const {run_attempt, ...facts} = row;
+      return facts.id === 152500084543 ? {...facts, conclusion} : facts;
+    });
+    const mapPath = create(`map-${number}.json`, JSON.stringify({
+      ...mapping, jobs: reverse ? mapping.jobs.toReversed() : mapping.jobs
+    }));
+    const pagePath = create(`page-${number}.json`, JSON.stringify({
+      ...batch, jobs: reverse ? jobs.toReversed() : jobs
+    }));
+    return [create(`m-${number}.json`, accepted(record("49532475089", String(number), mapPath, pagePath))),
+      mapPath, pagePath];
+  };
+  const before = make(1, "neutral");
+  const after = make(2, "timed_out", true);
+  const args = [...before, "--", ...after];
+  const result = JSON.parse(accepted(cli("compare-recorded-actions", "--rows-json", ...args)));
+  assert.deepEqual(result.comparison.changes, []);
+  assert.deepEqual(result.recorded_row_changes, [{
+    id: "browser-smoke",
+    before: {job_id: 152500084543, status: "completed", conclusion: "neutral", saved_run_attempt: null},
+    after: {job_id: 152500084543, status: "completed", conclusion: "timed_out", saved_run_attempt: null}
+  }]);
+  assert.equal(cli("compare-recorded-actions", "--rows-json", "--impact", ...args).status, 64);
+  assert.equal(cli("compare-actions", "--rows-json", ...before.slice(1), "--", ...after.slice(1)).status, 64);
+  const altered = create("altered-page.json", readFileSync(after[2], "utf8") + "\n");
+  rejected(cli("compare-recorded-actions", "--rows-json", ...before, "--", after[0], after[1], altered),
+    /after: digest mismatch for page 1/);
+  const changed = create("changed-map.json", JSON.stringify({...mapping, jobs: mapping.jobs.map(job =>
+    job.id === "core" ? {...job, needs: ["browser-smoke"]} : job)}));
+  const manifest = create("changed-manifest.json", accepted(record("49532475089", "2", changed, after[2])));
+  rejected(cli("compare-recorded-actions", "--rows-json", ...before, "--", manifest, changed, after[2]),
+    /incompatible workflow: "core" dependencies differ/);
+});

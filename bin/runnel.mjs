@@ -115,8 +115,8 @@ const commandGroups = [
     ["explain-recorded-actions", "[--text] MANIFEST MAP PAGE...", "Verify the capture and show every job’s observation and gate."],
     ["trace-recorded-actions", "[--text] JOB_ID MANIFEST MAP PAGE...", "Verify the capture and follow one job upstream."],
     ["bottlenecks-recorded-actions", "[--json] MANIFEST MAP PAGE...", "Verify the capture and rank direct prerequisites."],
-    ["compare-recorded-actions", "[--text | --impact | --impact-json | --trace JOB_ID] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...",
-      "Compare attempts of one run. --impact shows changed affected-job sets; --impact-json emits them as JSON. --trace returns both upstream traces and saved rows for one job. An attempt number does not prove a job ran again."],
+    ["compare-recorded-actions", "[--text | --impact | --impact-json | --rows-json | --trace JOB_ID] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...",
+      "Compare attempts of one run. --impact shows changed affected-job sets; --impact-json emits them as JSON. --rows-json shows changed saved provider rows. --trace returns both upstream traces and saved rows for one job. An attempt number does not prove a job ran again."],
   ]],
 ];
 const commandHelp = new Map(commandGroups.flatMap(([, commands]) =>
@@ -247,11 +247,12 @@ function main(args) {
     const impact = recorded && option === "--impact";
     const impactJSON = recorded && option === "--impact-json";
     const traceMode = recorded && option === "--trace";
+    const rowsMode = recorded && option === "--rows-json";
     const textMode = option === "--text" || impact;
-    const reserved = ["--text", "--impact", "--impact-json", "--trace"];
+    const reserved = ["--text", "--impact", "--impact-json", "--rows-json", "--trace"];
     const jobId = traceMode ? args[2] : undefined;
     if (traceMode && (!jobId || jobId === "--" || reserved.includes(jobId))) return usage(command);
-    const files = args.slice(traceMode ? 3 : textMode || impactJSON ? 2 : 1);
+    const files = args.slice(traceMode ? 3 : textMode || impactJSON || rowsMode ? 2 : 1);
     const split = files.indexOf("--");
     const minimum = recorded ? 3 : 2;
     if (split < minimum || files.length - split - 1 < minimum ||
@@ -282,6 +283,11 @@ function main(args) {
       const pair = actions.compareTraces(...inputs, jobId);
       if (pair.TAG === "Error") return fail(pair._0, true);
       return print({TAG: "Ok", _0: {version: 1, declared_attempts: declaration, ...pair._0}});
+    }
+    if (rowsMode) {
+      const rows = actions.compareRows(...inputs);
+      if (rows.TAG === "Error") return fail(rows._0, true);
+      return print({TAG: "Ok", _0: {version: 1, declared_attempts: declaration, ...rows._0}});
     }
     if (impactJSON) {
       const delta = actions.compareImpact(...inputs);

@@ -86,6 +86,9 @@ It checks exact output and equal-size changes, not a throughput guarantee.
 Use `compare-actions` to compare two saved attempts of one run, even when
 provider job IDs change. It refuses mismatched topology and keeps recorded
 recovery separate from a downstream job merely becoming ready.
+Add `--rows-json` to `compare-recorded-actions` to audit changed provider job
+IDs or raw statuses across the whole workflow, separately from topology and
+modeled observations. It does not count executions.
 The [failed-job rerun example](docs/actions-import.md#replay-a-failed-job-rerun-without-counting-carried-results-as-work)
 shows why a new attempt row is not proof that the job ran again. The
 [release matrix example](docs/actions-import.md#expand-a-real-matrix-dependency)

@@ -203,6 +203,24 @@ to `unknown`. In the real failed-job rerun below, the
 retained its execution timestamps and conclusion. Neither a new ID nor a
 matching attempt tag establishes that the job executed again.
 
+### Audit saved provider row changes
+
+Use `compare-recorded-actions --rows-json` with the same two manifest,
+mapping, and page groups as the default comparison. This version-1 envelope
+keeps `declared_attempts` and the original `comparison` report and adds
+`recorded_row_changes`. Each changed row has a logical `id` and its raw
+`before` and `after` values in the same shape as the focused trace. Rows are
+ordered by logical ID; rows with identical saved facts are omitted. An
+untagged row reports a null `saved_run_attempt` even if another row has a tag.
+
+In the real failed-job rerun, both provider IDs change; only
+`browser-smoke` changes its modeled outcome. `core` appears in
+`recorded_row_changes`, not in `comparison.changes`. Likewise a raw change
+from `neutral` to `timed_out` can appear with no modeled change. The report
+does not use IDs or timestamps to decide whether work was executed. This
+option is exclusive with the text, impact, and focused trace options, and
+requires the same digest and topology checks as the default comparison.
+
 ### Compare affected-job sets
 
 Replace `--text` in the whole-run comparison with `--impact` to compare which

@@ -173,6 +173,12 @@ try {
   });
   assert.deepEqual(realCore.traces.before, realCore.traces.after);
 
+  const savedRows = JSON.parse(cli("compare-recorded-actions", "--rows-json",
+    ...recordRerun(1), "--", ...recordRerun(2)));
+  assert.deepEqual(savedRows.comparison.changes.map(row => row.id), ["browser-smoke"]);
+  assert.deepEqual(savedRows.recorded_row_changes.map(row => row.id), ["browser-smoke", "core"]);
+  assert.deepEqual(savedRows.recorded_row_changes[1], {id: "core", ...realCore.recorded_rows});
+
   const platformFixture = "platform gate rerun";
   cpSync(join(installedRoot, "examples/actions/platform-gate-rerun"), join(stage, platformFixture), {recursive: true});
   const recordPlatform = attempt => {

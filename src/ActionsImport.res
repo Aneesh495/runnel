@@ -184,22 +184,26 @@ let inventory = (runId, attempt, pages) => {
   }
 }
 
+type rowSelection = NoRows | OneRow(string) | AllRows
+
+type savedRow = {jobId: float, observation: observed, attempt: option<float>}
+
 type capture = {
   runId: float,
   snapshot: JSON.t,
   coverage: attemptCoverage,
-  focusedRow: option<JSON.t>,
+  savedRows: Belt.MutableMap.String.t<savedRow>,
 }
 
-let encodeSavedRow = (id, observation: observed, attempt) =>
+let encodeSavedRow = ({jobId, observation, attempt}: savedRow) =>
   obj([
-    ("job_id", JSON.Encode.float(id)),
+    ("job_id", JSON.Encode.float(jobId)),
     ("status", encoded(observation.status)),
     ("conclusion", observation.conclusion->Option.mapOr(JSON.Encode.null, encoded)),
     ("saved_run_attempt", attempt->Option.mapOr(JSON.Encode.null, JSON.Encode.float)),
   ])
 
-let decodeCapture = (mapping, pages, declaredAttempt, focus) => {
+let decodeCapture = (mapping, pages, declaredAttempt, selection) => {
   try {
     let map = decodeObject(mapping, "map")
     allowed(map, ["version", "run_id", "jobs"], "map")
@@ -209,7 +213,7 @@ let decodeCapture = (mapping, pages, declaredAttempt, focus) => {
     let (observations, _, observedAttempt, taggedJobs, coverage) = decodePages(
       pages, runId, "map.run_id", declaredAttempt, false,
     )
-    let focusedRow = ref(None)
+    let savedRows = Belt.MutableMap.String.make()
     let mappings = Belt.MutableSet.String.make()
 
     let jobs = definitions->Array.mapWithIndex((value, index) => {
@@ -222,9 +226,14 @@ let decodeCapture = (mapping, pages, declaredAttempt, focus) => {
       let id = string(pick(fields, "id", path), path ++ ".id")
       let state = switch observations->Belt.MutableMap.String.get(key) {
       | Some((jobId, current)) =>
-        if focus == Some(id) {
-          let rowAttempt = taggedJobs->Belt.MutableSet.String.has(key) ? observedAttempt : None
-          focusedRow.contents = Some(encodeSavedRow(jobId, current, rowAttempt))
+        let keepRow = switch selection {
+        | NoRows => false
+        | OneRow(selected) => selected == id
+        | AllRows => true
+        }
+        if keepRow {
+          let attempt = taggedJobs->Belt.MutableSet.String.has(key) ? observedAttempt : None
+          savedRows->Belt.MutableMap.String.set(id, {jobId, observation: current, attempt})
         }
         current.snapshot
       | None =>
@@ -252,20 +261,20 @@ let decodeCapture = (mapping, pages, declaredAttempt, focus) => {
       ])
     )
     let snapshot = obj([("version", JSON.Encode.int(1)), ("jobs", JSON.Encode.array(rows))])
-    Snapshot.validate(snapshot)->Result.map(() => {runId, snapshot, coverage, focusedRow: focusedRow.contents})
+    Snapshot.validate(snapshot)->Result.map(() => {runId, snapshot, coverage, savedRows})
   } catch {
   | InvalidCapture(message) => Error(message)
   }
 }
 
 let run = (mapping, pages, declaredAttempt) =>
-  decodeCapture(mapping, pages, declaredAttempt, None)->Result.map(capture => capture.snapshot)
+  decodeCapture(mapping, pages, declaredAttempt, NoRows)->Result.map(capture => capture.snapshot)
 
-let compareAttempts = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, focus, render) =>
-  switch decodeCapture(beforeMap, beforePages, beforeAttempt, focus) {
+let compareAttempts = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, selection, render) =>
+  switch decodeCapture(beforeMap, beforePages, beforeAttempt, selection) {
   | Error(message) => Error("before: " ++ message)
   | Ok(before) =>
-    switch decodeCapture(afterMap, afterPages, afterAttempt, focus) {
+    switch decodeCapture(afterMap, afterPages, afterAttempt, selection) {
     | Error(message) => Error("after: " ++ message)
     | Ok(after) =>
       if before.runId != after.runId {
@@ -277,36 +286,55 @@ let compareAttempts = (beforeMap, beforePages, afterMap, afterPages, beforeAttem
   }
 
 let compare = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) =>
-  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, None, (before, after) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, NoRows, (before, after) =>
     Snapshot.compare(before.snapshot, after.snapshot)
   )
 
 let compareText = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) =>
-  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, None, (before, after) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, NoRows, (before, after) =>
     Snapshot.compareText(before.snapshot, after.snapshot)
   )
 
 let compareImpact = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) =>
-  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, None, (before, after) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, NoRows, (before, after) =>
     Snapshot.compareImpact(before.snapshot, after.snapshot)
   )
 
 let compareTraces = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, id) =>
-  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, Some(id), (before, after) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, OneRow(id), (before, after) =>
     Snapshot.compareTraces(before.snapshot, after.snapshot, id)->Result.flatMap(traces =>
-      switch (before.focusedRow, after.focusedRow) {
+      switch (before.savedRows->Belt.MutableMap.String.get(id), after.savedRows->Belt.MutableMap.String.get(id)) {
       | (Some(earlier), Some(later)) =>
-        Ok(obj([("traces", traces), ("recorded_rows", obj([("before", earlier), ("after", later)]))]))
+        Ok(obj([("traces", traces), ("recorded_rows", obj([("before", encodeSavedRow(earlier)), ("after", encodeSavedRow(later))]))]))
       | _ => Error("missing saved row for job " ++ quote(id))
       }
     )
+  )
+
+let compareRows = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, AllRows, (before, after) =>
+    Snapshot.compare(before.snapshot, after.snapshot)->Result.map(comparison => {
+      let changes = []
+      // Snapshot.compare has required matching topology and therefore the same job set.
+      before.savedRows->Belt.MutableMap.String.forEach((id, earlier) => {
+        let later = after.savedRows->Belt.MutableMap.String.get(id)->Belt.Option.getExn
+        if earlier != later {
+          changes->Array.push(obj([
+            ("id", encoded(id)),
+            ("before", encodeSavedRow(earlier)),
+            ("after", encodeSavedRow(later)),
+          ]))
+        }
+      })
+      obj([("comparison", comparison), ("recorded_row_changes", JSON.Encode.array(changes))])
+    })
   )
 
 let coverageText = (coverage: attemptCoverage) =>
   Int.toString(coverage.taggedJobs) ++ "/" ++ Int.toString(coverage.totalJobs) ++ " jobs"
 
 let compareRecordedText = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, impact) =>
-  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, None, (before, after) => {
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, NoRows, (before, after) => {
     let beforeCoverage = before.coverage
     let afterCoverage = after.coverage
     let render = impact ? Snapshot.compareImpactText : Snapshot.compareText
