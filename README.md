@@ -94,9 +94,10 @@ shows how to spot a different failed prerequisite when the package stays queued.
 
 ### Try the local package
 
-`npm run test:package` builds and tests an npm tarball in a fresh temporary
-directory. It installs the compiled tool and its pinned ReScript runtime
-offline, then runs the installed command without the compiler or source tree.
+`npm run test:package` builds and tests an npm tarball with the normal
+`prepack` build hook. It installs that exact tarball and its pinned ReScript
+runtime offline in a fresh directory, then runs the installed command
+without the compiler or source tree.
 That smoke test also replays the two captures from the platform-gate
 example and the real failed-job rerun. It checks that matching attempt tags
 do not turn an unchanged result into a reported execution.

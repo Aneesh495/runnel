@@ -11,7 +11,7 @@
     "test": "npm run build && node --test test/*.test.mjs",
     "demo": "npm run build && node test/demo.mjs",
     "prepack": "npm run build",
-    "test:package": "npm run build && node test/package-smoke.mjs",
+    "test:package": "node test/package-smoke.mjs",
     "verify:pack": "node test/reproducible-pack.mjs"
   },
   "devDependencies": {
