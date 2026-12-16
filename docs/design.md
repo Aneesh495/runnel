@@ -111,3 +111,17 @@ whether you keep a snapshot for later reuse or trace directly from the capture.
   check its exact commit and SHA-256, and report origin or signing only if
   separately verified. Neither npm publication nor a hosted run is implied by
   the current local package tests.
+
+### Reproduce the npm tarball
+
+From a clean commit, run `npm ci --ignore-scripts` once to warm your npm
+cache, then run `npm --silent run verify:pack`. The verifier uses two
+independent clones of that commit, installs the locked dependencies offline,
+and packs each clone with its normal build hook. One clone lives under a
+path containing a space and the two run in different time zones. It succeeds
+only if the tarballs match byte for byte and prints the commit, archive name,
+size and SHA-256. The Linux source verification job runs this check too.
+
+This measures reproducibility on one host and toolchain. It is not proof
+that builds across platforms match, provenance for a published file, or
+a replacement for the separate offline install smoke.

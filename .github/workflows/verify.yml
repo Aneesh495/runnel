@@ -23,6 +23,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run demo
+      - run: npm --silent run verify:pack
 
   installed:
     name: Offline install and CLI smoke (${{ matrix.os }})
