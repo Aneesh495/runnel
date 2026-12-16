@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {dirname, join, resolve} from "node:path";
+import {dirname, join, relative, resolve, sep} from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const npm = process.env.npm_execpath;
@@ -18,17 +18,30 @@ function run(exe, args, cwd, expected = 0) {
 
 const npmRun = (args, cwd) =>
   run(process.execPath, [npm, "--cache", join(stage, "cache"), ...args], cwd).stdout;
-const pack = dir =>
-  JSON.parse(npmRun(["pack", "--ignore-scripts", "--json", "--pack-destination", stage], dir))[0];
+function packRelease() {
+  // Run the same lifecycle as a release; compiler output is not npm JSON.
+  npmRun(["pack", "--offline", "--ignore-scripts=false", "--pack-destination", stage], root);
+  const archives = readdirSync(stage, {withFileTypes: true})
+    .filter(entry => entry.isFile() && entry.name.endsWith(".tgz"));
+  assert.equal(archives.length, 1, "expected exactly one release tarball");
+  return archives[0].name;
+}
+
+function installedFiles(root) {
+  return readdirSync(root, {recursive: true, withFileTypes: true})
+    .filter(entry => !entry.isDirectory())
+    .map(entry => relative(root, join(entry.parentPath, entry.name)).split(sep).join("/"));
+}
 
 try {
-  const artifact = pack(root);
-  const runtime = pack(join(root, "node_modules/@rescript/runtime"));
+  const archive = packRelease();
+  const runtime = JSON.parse(npmRun(["pack", "--offline", "--ignore-scripts", "--json",
+    "--pack-destination", stage], join(root, "node_modules/@rescript/runtime")))[0];
   npmRun(["install", "--offline", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund",
-    "--no-package-lock", "--no-save", "./" + runtime.filename, "./" + artifact.filename], stage);
+    "--no-package-lock", "--no-save", "./" + runtime.filename, "./" + archive], stage);
 
-  const files = artifact.files.map(entry => entry.path);
   const installedRoot = join(stage, "node_modules", "runnel");
+  const files = installedFiles(installedRoot);
   const manuals = ["README.md", "docs/actions-import.md", "docs/design.md", "docs/graph.md", "docs/snapshot.md"];
   for (const path of manuals) {
     assert.ok(files.includes(path), `missing installed manual: ${path}`);
@@ -211,7 +224,7 @@ try {
   const rejected = run(exe, [...prefix, "import-recorded-actions", "manifest.json", ...inputs], stage, 2);
   assert.equal(rejected.stdout, "");
   assert.match(rejected.stderr, /digest mismatch for page 1/);
-  console.log(`Installed ${artifact.filename}: offline inventory, record, import, snapshot and capture trace, bottlenecks, impact comparison, real and synthetic rerun replay, and changed-page rejection passed.`);
+  console.log(`Installed ${archive}: offline inventory, record, import, snapshot and capture trace, bottlenecks, impact comparison, real and synthetic rerun replay, and changed-page rejection passed.`);
 } finally {
   rmSync(stage, {recursive: true, force: true});
 }
