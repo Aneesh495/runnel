@@ -23,3 +23,7 @@ let compareRecordedText: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<f
 
 /** List observed numeric job identities without interpreting names as graph edges. */
 let inventory: (float, float, array<JSON.t>) => result<JSON.t, string>
+
+/** Validate saved pages and emit a single minimal provider-form jobs page.
+    Preserve only numeric identity, observations, and job-level attempt tags. */
+let project: (float, float, array<JSON.t>) => result<JSON.t, string>
