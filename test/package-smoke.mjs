@@ -183,6 +183,17 @@ try {
   );
   assert.deepEqual(platformImpactJSON.impact.recordedNonSuccess.map(row => [row.id, row.added, row.removed]),
     [["verify-linux", [], ["package"]], ["verify-macos", ["package"], []]]);
+  const packagePair = JSON.parse(cli("compare-recorded-actions", "--trace", "package",
+    ...beforePlatform, "--", ...afterPlatform));
+  assert.deepEqual(packagePair.declared_attempts, {run_id: 750007, before: 1, after: 2});
+  assert.equal(packagePair.traces.before.job.observation, "queued");
+  assert.equal(packagePair.traces.after.job.observation, "queued");
+  assert.deepEqual(packagePair.traces.before.recordedNonSuccess, [
+    {id: "verify-linux", conclusion: "failure", path: ["package", "verify-linux"]},
+  ]);
+  assert.deepEqual(packagePair.traces.after.recordedNonSuccess, [
+    {id: "verify-macos", conclusion: "failure", path: ["package", "verify-macos"]},
+  ]);
   const packageTrace = JSON.parse(cli("trace-recorded-actions", "package", ...afterPlatform));
   assert.equal(packageTrace.job.observation, "queued");
   assert.deepEqual(packageTrace.job.gate, {
@@ -229,7 +240,7 @@ try {
   const rejected = run(exe, [...prefix, "import-recorded-actions", "manifest.json", ...inputs], stage, 2);
   assert.equal(rejected.stdout, "");
   assert.match(rejected.stderr, /digest mismatch for page 1/);
-  console.log(`Installed ${archive}: offline inventory, record, import, snapshot and capture trace, bottlenecks, impact comparison, real and synthetic rerun replay, and changed-page rejection passed.`);
+  console.log(`Installed ${archive}: offline inventory, record, import, snapshot and capture trace, bottlenecks, trace and impact comparison, real and synthetic rerun replay, and changed-page rejection passed.`);
 } finally {
   rmSync(stage, {recursive: true, force: true});
 }

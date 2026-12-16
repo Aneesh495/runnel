@@ -115,8 +115,8 @@ const commandGroups = [
     ["explain-recorded-actions", "[--text] MANIFEST MAP PAGE...", "Verify the capture and show every job’s observation and gate."],
     ["trace-recorded-actions", "[--text] JOB_ID MANIFEST MAP PAGE...", "Verify the capture and follow one job upstream."],
     ["bottlenecks-recorded-actions", "[--json] MANIFEST MAP PAGE...", "Verify the capture and rank direct prerequisites."],
-    ["compare-recorded-actions", "[--text | --impact | --impact-json] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...",
-      "Compare attempts of one run. --impact shows changed affected-job sets; --impact-json emits them as JSON. An attempt number does not prove a job ran again."],
+    ["compare-recorded-actions", "[--text | --impact | --impact-json | --trace JOB_ID] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...",
+      "Compare attempts of one run. --impact shows changed affected-job sets; --impact-json emits them as JSON. --trace returns both upstream traces for one job. An attempt number does not prove a job ran again."],
   ]],
 ];
 const commandHelp = new Map(commandGroups.flatMap(([, commands]) =>
@@ -246,13 +246,17 @@ function main(args) {
     const recorded = args[0] === "compare-recorded-actions";
     const impact = recorded && option === "--impact";
     const impactJSON = recorded && option === "--impact-json";
+    const traceMode = recorded && option === "--trace";
     const textMode = option === "--text" || impact;
-    const files = args.slice(textMode || impactJSON ? 2 : 1);
+    const reserved = ["--text", "--impact", "--impact-json", "--trace"];
+    const jobId = traceMode ? args[2] : undefined;
+    if (traceMode && (!jobId || jobId === "--" || reserved.includes(jobId))) return usage(command);
+    const files = args.slice(traceMode ? 3 : textMode || impactJSON ? 2 : 1);
     const split = files.indexOf("--");
     const minimum = recorded ? 3 : 2;
     if (split < minimum || files.length - split - 1 < minimum ||
         split !== files.lastIndexOf("--") ||
-        files.some(file => ["--text", "--impact", "--impact-json"].includes(file))) {
+        files.some(file => reserved.includes(file))) {
       return usage(command);
     }
     const read = recorded ? readRecordedCapture : readCapture;
@@ -274,6 +278,11 @@ function main(args) {
     }
     const inputs = [before.map, before.pages, after.map, after.pages,
       before.manifest?.attempt, after.manifest?.attempt];
+    if (traceMode) {
+      const pair = actions.compareTraces(...inputs, jobId);
+      if (pair.TAG === "Error") return fail(pair._0, true);
+      return print({TAG: "Ok", _0: {version: 1, declared_attempts: declaration, traces: pair._0}});
+    }
     if (impactJSON) {
       const delta = actions.compareImpact(...inputs);
       if (delta.TAG === "Error") return fail(delta._0, true);

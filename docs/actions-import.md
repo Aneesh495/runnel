@@ -173,6 +173,27 @@ ordinary report under `comparison`. The observed outcomes and inferred gates
 inside that report have the same meaning as before. The manifests are not
 provider attestations, and the raw commands still produce the same output.
 
+### Compare the upstream trace for one job
+
+On a large workflow, replace `--text` with `--trace publish` to focus on
+one logical job:
+
+```sh
+node bin/runnel.mjs compare-recorded-actions --trace publish \
+  attempt-1.json examples/actions/map.json examples/actions/page-1.json \
+  examples/actions/page-2.json -- attempt-3.json examples/actions/retry-map.json \
+  examples/actions/retry-page.json
+```
+
+The version-1 JSON envelope keeps `declared_attempts` and returns
+`traces.before` and `traces.after`. Each is the same report you would get
+from `trace-recorded-actions` on that attempt alone: the selected job's
+observation, its gate, and paths to non-successful or unfinished upstream
+jobs. Both full captures must pass digest and topology checks. In this
+example, the gate becomes ready while `publish` stays queued. A cleared
+blocker is not evidence that the selected job ran. This mode cannot be
+combined with text or impact options.
+
 ### Compare affected-job sets
 
 Replace `--text` in the command above with `--impact` to compare which
