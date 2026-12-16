@@ -19,10 +19,11 @@ node bin/runnel.mjs --help
 node bin/runnel.mjs explain --text examples/interrupted.json
 node bin/runnel.mjs compare --text examples/interrupted.json examples/recovered.json
 node bin/runnel.mjs trace --text examples/interrupted.json archive
+node bin/runnel.mjs downstream --text examples/interrupted.json test
 node bin/runnel.mjs bottlenecks examples/interrupted.json
 ```
 
-`explain`, `compare`, and `trace` write versioned JSON without `--text`.
+`explain`, `compare`, `trace`, and `downstream` write versioned JSON without `--text`.
 Use `runnel help COMMAND` for the installed CLI’s argument order and options.
 `bottlenecks` defaults to a terminal report; pass `--json` to use it in scripts.
 The comparison prints only changed recorded
@@ -53,6 +54,11 @@ call the compiled core rather than reimplementing the classifier in JavaScript.
 See [the architecture and release gates](docs/design.md) for how inputs become reports,
 and [graph validation](docs/graph.md) for the exact ordering and error rules.
 See [saved snapshots](docs/snapshot.md) to bring your own workflow data.
+
+Use `downstream` when a job is already known and you want to see what
+depends on it. Starting at `test`, it shows both `publish` and `archive`.
+Only `publish` has a direct block from `test`; `archive` is still waiting
+for `publish`. Paths are structural and do not establish execution.
 
 ## Scope
 

@@ -23,7 +23,7 @@ test("top-level help is a successful offline introduction grouped by task", () =
 });
 
 test("command help exposes signatures and cautions without opening a capture", () => {
-  for (const command of ["explain", "compare", "trace", "bottlenecks", "list-actions-jobs", "project-actions",
+  for (const command of ["explain", "compare", "trace", "downstream", "bottlenecks", "list-actions-jobs", "project-actions",
     "record-actions", "import-actions", "compare-actions", "import-recorded-actions",
     "explain-recorded-actions", "trace-recorded-actions", "bottlenecks-recorded-actions",
     "compare-recorded-actions"]) {

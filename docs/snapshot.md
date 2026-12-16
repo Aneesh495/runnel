@@ -112,6 +112,21 @@ as quoted job IDs joined by ` -> `. The text and JSON formats use the same
 validated report and preserve witness order. Nothing is reported as failed
 or skipped unless the saved snapshot records it.
 
+## Find downstream jobs
+
+`runnel downstream SNAPSHOT.json JOB_ID` returns a version 1 object with the
+selected `job` and a `descendants` array. Each descendant has its own `id`,
+`observation`, and direct `gate`, plus a shortest `path` of job IDs from the
+selected job to that descendant. Breadth-first order and canonical
+dependency order make ties stable. A job with no descendants returns an
+empty array. Like `trace`, an unknown ID or invalid graph is a data error.
+
+Use `--text` to scan the same paths in a terminal. A structural path can
+pass through jobs that succeeded or have no recorded outcome. It does not
+show that a failure propagated, that a job ran, or that the path was
+critical. The size of the output includes the paths themselves; a long
+chain has one path per reachable job, not just one entry per edge.
+
 ## Rank direct prerequisites
 
 Run `runnel bottlenecks SNAPSHOT.json` to find where to start investigating

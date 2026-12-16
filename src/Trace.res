@@ -18,7 +18,7 @@ type report = {
   unfinished: array<unfinished>,
 }
 
-let ancestors = (graph, selected) => {
+let walk = (selected, neighbors) => {
   let parent = Belt.MutableMap.String.make()
   parent->Belt.MutableMap.String.set(selected, selected)
   let queue = [selected]
@@ -26,9 +26,8 @@ let ancestors = (graph, selected) => {
   while cursor.contents < queue->Array.length {
     let id = queue->Belt.Array.getExn(cursor.contents)
     cursor.contents = cursor.contents + 1
-    let node = Graph.job(graph, id)->Belt.Option.getExn
     // Canonical neighbors and a FIFO make the first parent a stable shortest witness.
-    node.needs->Array.forEach(next => {
+    neighbors(id)->Array.forEach(next => {
       if !(parent->Belt.MutableMap.String.has(next)) {
         parent->Belt.MutableMap.String.set(next, id)
         queue->Array.push(next)
@@ -51,7 +50,10 @@ let pathTo = (parent, selected, id) => {
 
 let trace = (graph: Graph.t, selected: string): option<report> =>
   Analysis.forJob(graph, selected)->Option.map(job => {
-    let (queue, parent) = ancestors(graph, selected)
+    let (queue, parent) = walk(selected, id => {
+      let node = Graph.job(graph, id)->Belt.Option.getExn
+      node.needs
+    })
     let recordedNonSuccess = []
     let unfinished = []
     queue->Array.forEach(id => {
@@ -69,4 +71,28 @@ let trace = (graph: Graph.t, selected: string): option<report> =>
       }
     })
     {job, recordedNonSuccess, unfinished}
+  })
+
+type descendant = {
+  job: Analysis.report,
+  path: array<string>,
+}
+
+type downstreamReport = {
+  job: Analysis.report,
+  descendants: array<descendant>,
+}
+
+let downstream = (graph: Graph.t, selected: string): option<downstreamReport> =>
+  Analysis.forJob(graph, selected)->Option.map(job => {
+    let (queue, parent) = walk(selected, id => Graph.dependents(graph, id)->Belt.Option.getExn)
+    let descendants = queue->Array.filterMap(id =>
+      if id == selected {
+        None
+      } else {
+        let job = Analysis.forJob(graph, id)->Belt.Option.getExn
+        Some({job, path: pathTo(parent, selected, id)})
+      }
+    )
+    {job, descendants}
   })
