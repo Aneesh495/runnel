@@ -84,6 +84,9 @@ Use `trace-recorded-actions --text JOB_ID MANIFEST MAP PAGE...` to follow one
 job directly. In the [Grid Logic release example](docs/actions-import.md#trace-a-real-skipped-release),
 GitHub recorded publication as skipped; the reviewed map separately explains
 that its build prerequisite did not succeed.
+Use `downstream-recorded-actions --text JOB_ID MANIFEST MAP PAGE...` to
+start from the build and follow dependent jobs in the same capture. Its paths
+show reachability, not execution or a claim that a failure propagated.
 Use `compare-recorded-actions --impact` to see which direct affected-job
 sets changed between two recorded attempts. Use `--impact-json` for the
 same changes in a versioned form suitable for scripts.

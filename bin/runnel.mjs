@@ -116,6 +116,7 @@ const commandGroups = [
     ["import-recorded-actions", "MANIFEST MAP PAGE...", "Verify capture digests and output a snapshot."],
     ["explain-recorded-actions", "[--text] MANIFEST MAP PAGE...", "Verify the capture and show every job’s observation and gate."],
     ["trace-recorded-actions", "[--text] JOB_ID MANIFEST MAP PAGE...", "Verify the capture and follow one job upstream."],
+    ["downstream-recorded-actions", "[--text] JOB_ID MANIFEST MAP PAGE...", "Verify the capture and follow structural paths to dependent jobs."],
     ["bottlenecks-recorded-actions", "[--json] MANIFEST MAP PAGE...", "Verify the capture and rank direct prerequisites."],
     ["compare-recorded-actions", "[--text | --impact | --impact-json | --rows-json | --trace JOB_ID] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...",
       "Compare attempts of one run. --impact shows changed affected-job sets; --impact-json emits them as JSON. --rows-json shows changed saved provider rows. --trace returns both upstream traces and saved rows for one job. An attempt number does not prove a job ran again."],
@@ -208,17 +209,19 @@ function main(args) {
     const heading = `Run ${run}: declared attempt ${attempt} (not independently verified)`;
     return print({TAG: "Ok", _0: heading + "\n\n" + report._0}, true);
   }
-  if (args[0] === "trace-recorded-actions") {
+  if (command === "trace-recorded-actions" || command === "downstream-recorded-actions") {
     const textMode = args[1] === "--text";
     const [jobId, ...files] = args.slice(textMode ? 2 : 1);
     if (!jobId || jobId === "--text" || files.length < 3 || files.includes("--text")) {
-      return usage("trace-recorded-actions");
+      return usage(command);
     }
     const capture = readRecordedCapture(files);
     if (capture.error) return fail(capture.error, true);
     const snapshot = actions.run(capture.map, capture.pages, capture.manifest.attempt);
     if (snapshot.TAG === "Error") return fail(snapshot._0, true);
-    const render = textMode ? traceText : trace;
+    const render = command === "downstream-recorded-actions"
+      ? (textMode ? downstreamText : downstream)
+      : (textMode ? traceText : trace);
     const report = render(snapshot._0, jobId);
     return report.TAG === "Error" ? fail(report._0, true) : print(report, textMode);
   }
