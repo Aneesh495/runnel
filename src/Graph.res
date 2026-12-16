@@ -10,7 +10,7 @@ type issue =
   | DuplicateJob(string)
   | DuplicateDependency({job: string, needs: string})
   | UnknownDependency({job: string, needs: string})
-  | CycleRemainder(array<string>)
+  | CycleRemainder({unresolved: array<string>, witness: array<string>})
 
 type entry = {
   node: job,
@@ -29,6 +29,28 @@ let orderedNodes = (jobs: array<job>) =>
   jobs
   ->Belt.SortArray.stableSortBy((a, b) => compareId(a.id, b.id))
   ->Array.map(node => {...node, needs: node.needs->Belt.SortArray.stableSortBy(compareId)})
+
+// In the stalled remainder, every job still needs at least one other
+// unresolved job. Following the first such edge must eventually repeat.
+// The prefix can be downstream of the cycle, so keep only the closed part.
+let cycleWitness = (nodes: Belt.MutableMap.String.t<entry>, first: string) => {
+  let positions = Belt.MutableMap.String.make()
+  let path = []
+  let current = ref(first)
+  while !(positions->Belt.MutableMap.String.has(current.contents)) {
+    let id = current.contents
+    positions->Belt.MutableMap.String.set(id, path->Array.length)
+    path->Array.push(id)
+    let entry = nodes->Belt.MutableMap.String.getExn(id)
+    current.contents = entry.node.needs
+      ->Array.find(needs => (nodes->Belt.MutableMap.String.getExn(needs)).remaining > 0)
+      ->Belt.Option.getExn
+  }
+  let start = positions->Belt.MutableMap.String.getExn(current.contents)
+  let witness = path->Belt.Array.slice(~offset=start, ~len=(path->Array.length) - start)
+  witness->Array.push(current.contents)
+  witness
+}
 
 let validate = (jobs: array<job>): result<t, issue> => {
   let canonical = orderedNodes(jobs)
@@ -92,12 +114,14 @@ let validate = (jobs: array<job>): result<t, issue> => {
     if ordered->Array.length == canonical->Array.length {
       Ok({nodes, ordered})
     } else {
-      // This set includes vertices reached from a cycle, not just cycle members.
-      // A future diagnostic can derive a separate compact cycle witness.
-      Error(CycleRemainder(canonical->Array.filterMap(node => {
+      let unresolved = canonical->Array.filterMap(node => {
         let entry = nodes->Belt.MutableMap.String.getExn(node.id)
         entry.remaining > 0 ? Some(node.id) : None
-      })))
+      })
+      Error(CycleRemainder({
+        unresolved,
+        witness: cycleWitness(nodes, unresolved->Belt.Array.getExn(0)),
+      }))
     }
   }
 }

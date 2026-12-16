@@ -76,10 +76,10 @@ let namedCases = (): array<(string, bool)> => [
     F.validate([pending("a", ["b", "c"]), pending("z", ["d"])]) ==
       Error(F.UnknownDependency({job: "a", needs: "b"}))),
   ("a self-cycle cannot be evaluated", F.validate([pending("job", ["job"])]) ==
-    Error(F.CycleRemainder(["job"]))),
+    Error(F.CycleRemainder({unresolved: ["job"], witness: ["job", "job"]}))),
   ("cycle results preserve blocked descendants without mislabeling them as witness vertices",
     F.validate([pending("gate", ["b"]), pending("b", ["a"]), pending("a", ["b"]), pending("ok", [])]) ==
-      Error(F.CycleRemainder(["a", "b", "gate"]))),
+      Error(F.CycleRemainder({unresolved: ["a", "b", "gate"], witness: ["a", "b", "a"]}))),
   ("validated jobs do not borrow mutable caller or result arrays", detached()),
   ("graph validation is iterative for long dependency chains", longChain()),
 ]

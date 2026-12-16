@@ -127,6 +127,14 @@ try {
   assert.match(firstTrace, /"archive": observed unknown; gate waiting for "publish"/);
   assert.match(cli("downstream", "--text", interrupted, "test"),
     /"archive": observed unknown; gate waiting for "publish"\n    "test" -> "publish" -> "archive"/);
+  const loop = (id, need) => ({id, needs: [need], condition: "all-succeeded", observation: "unknown"});
+  writeFileSync(join(stage, "cycle.json"), JSON.stringify({
+    version: 1, jobs: [loop("archive", "publish"), loop("publish", "sign"), loop("sign", "publish")],
+  }));
+  const cycle = run(exe, [...prefix, "explain", "cycle.json"], stage, 2);
+  assert.equal(cycle.stdout, "");
+  assert.match(cycle.stderr, /cycle witness \["publish","sign","publish"\]/);
+  assert.match(cycle.stderr, /unresolved jobs \["archive","publish","sign"\]/);
   const recovery = cli("compare", "--text", interrupted, recovered);
   assert.match(recovery, /"test":\n  observed: failure -> success/);
 

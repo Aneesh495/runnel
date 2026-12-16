@@ -36,8 +36,12 @@ and performing a logarithmic lookup per edge, with linear graph storage.
 If the drain stalls, the remaining IDs are returned in sorted order. Some may
 be downstream of a cycle rather than on one. If A and B depend on each other
 and publish depends on A, all three are in the remainder. It would be
-misleading to draw one witnessed cycle containing all three. A separate
-witness can be added without changing this validation result.
+misleading to draw one witnessed cycle containing all three. Runnel instead
+reports one closed witness alongside the full sorted remainder. It starts at
+the first remaining ID and follows each job's first remaining prerequisite
+until an ID repeats, discarding the noncyclic prefix. Every hop in the witness
+means “needs”; the terminal ID repeats the start. This deterministic witness
+is not a list of all cycles or necessarily the shortest one.
 
 The validated graph owns its internal arrays. Editing either the input list
 or a returned order or job cannot mutate the snapshot the analyzer will read.

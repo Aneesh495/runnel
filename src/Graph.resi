@@ -10,7 +10,7 @@ type issue =
   | DuplicateJob(string)
   | DuplicateDependency({job: string, needs: string})
   | UnknownDependency({job: string, needs: string})
-  | CycleRemainder(array<string>)
+  | CycleRemainder({unresolved: array<string>, witness: array<string>})
 
 type t
 
