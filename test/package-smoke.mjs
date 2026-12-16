@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {join, resolve} from "node:path";
+import {dirname, join, resolve} from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const npm = process.env.npm_execpath;
@@ -28,9 +28,50 @@ try {
     "--no-package-lock", "--no-save", "./" + runtime.filename, "./" + artifact.filename], stage);
 
   const files = artifact.files.map(entry => entry.path);
+  const installedRoot = join(stage, "node_modules", "runnel");
+  const manuals = ["README.md", "docs/actions-import.md", "docs/design.md", "docs/graph.md", "docs/snapshot.md"];
+  for (const path of manuals) {
+    assert.ok(files.includes(path), `missing installed manual: ${path}`);
+    const markdown = readFileSync(join(installedRoot, path), "utf8");
+    for (const [, target] of markdown.matchAll(/\]\(([^)]+)\)/g)) {
+      if (/^(?:#|[a-z]+:)/i.test(target)) continue;
+      assert.ok(existsSync(resolve(installedRoot, dirname(path), target.split("#")[0])),
+        `broken installed link: ${path} -> ${target}`);
+    }
+  }
   assert.deepEqual(files.toSorted(), [
-    "README.md", "bin/runnel.mjs", "package.json", "src/ActionsImport.res.mjs",
+    ...manuals, "bin/runnel.mjs", "package.json", "src/ActionsImport.res.mjs",
     "examples/interrupted.json", "examples/recovered.json",
+    "examples/actions/failed-jobs-rerun/jobs-1.json",
+    "examples/actions/failed-jobs-rerun/jobs-2.json",
+    "examples/actions/failed-jobs-rerun/jobs-all.json",
+    "examples/actions/failed-jobs-rerun/map-1.json",
+    "examples/actions/failed-jobs-rerun/map-2.json",
+    "examples/actions/grid-logic-release-skip/jobs.json",
+    "examples/actions/grid-logic-release-skip/map.json",
+    "examples/actions/map.json",
+    "examples/actions/matrix/map.json",
+    "examples/actions/matrix/page-1.json",
+    "examples/actions/matrix/page-2.json",
+    "examples/actions/page-1.json",
+    "examples/actions/page-2.json",
+    "examples/actions/pages-rerun/jobs-1.json",
+    "examples/actions/pages-rerun/jobs-2.json",
+    "examples/actions/pages-rerun/map-1.json",
+    "examples/actions/pages-rerun/map-2.json",
+    "examples/actions/parallel/map.json",
+    "examples/actions/parallel/page-1.json",
+    "examples/actions/parallel/page-2.json",
+    "examples/actions/platform-gate-rerun/attempt-1-page-1.json",
+    "examples/actions/platform-gate-rerun/attempt-1-page-2.json",
+    "examples/actions/platform-gate-rerun/attempt-2-page-1.json",
+    "examples/actions/platform-gate-rerun/attempt-2-page-2.json",
+    "examples/actions/platform-gate-rerun/map-1.json",
+    "examples/actions/platform-gate-rerun/map-2.json",
+    "examples/actions/pulse-flight-preview/jobs.json",
+    "examples/actions/pulse-flight-preview/map.json",
+    "examples/actions/retry-map.json",
+    "examples/actions/retry-page.json",
     "src/Analysis.res.mjs", "src/Gate.res.mjs", "src/Graph.res.mjs",
     "src/Snapshot.res.mjs", "src/Trace.res.mjs",
   ].toSorted());
@@ -48,7 +89,7 @@ try {
   assert.match(cli("--help"), /Recorded GitHub Actions captures:/);
   assert.match(cli("help", "compare-recorded-actions"), /--impact shows changed affected-job sets/);
 
-  cpSync(join(root, "examples/actions/matrix"), join(stage, "input"), {recursive: true});
+  cpSync(join(installedRoot, "examples/actions/matrix"), join(stage, "input"), {recursive: true});
   const inputs = ["input/map.json", "input/page-1.json", "input/page-2.json"];
   writeFileSync(join(stage, "manifest.json"), cli("record-actions", "750002", "1", ...inputs));
   const snapshot = cli("import-recorded-actions", "manifest.json", ...inputs);
@@ -68,7 +109,7 @@ try {
   const recovery = cli("compare", "--text", interrupted, recovered);
   assert.match(recovery, /"test":\n  observed: failure -> success/);
 
-  cpSync(join(root, "examples/actions/parallel"), join(stage, "parallel"), {recursive: true});
+  cpSync(join(installedRoot, "examples/actions/parallel"), join(stage, "parallel"), {recursive: true});
   const parallel = ["parallel/map.json", "parallel/page-1.json", "parallel/page-2.json"];
   writeFileSync(join(stage, "parallel-manifest.json"), cli("record-actions", "750003", "2", ...parallel));
   const ranked = cli("bottlenecks-recorded-actions", "parallel-manifest.json", ...parallel);
@@ -79,7 +120,7 @@ try {
   });
   assert.match(ranked, /"validate-lockfile" \(failure\) blocks 2: "build-linux", "build-macos"/);
 
-  cpSync(join(root, "examples/actions"), join(stage, "attempts"), {recursive: true});
+  cpSync(join(installedRoot, "examples/actions"), join(stage, "attempts"), {recursive: true});
   const earlier = ["attempts/map.json", "attempts/page-1.json", "attempts/page-2.json"];
   const later = ["attempts/retry-map.json", "attempts/retry-page.json"];
   writeFileSync(join(stage, "before.json"), cli("record-actions", "750001", "1", ...earlier));
@@ -88,7 +129,7 @@ try {
     "--", "after.json", ...later);
   assert.match(impact, /"test": 1 -> 0; removed "publish"/);
 
-  cpSync(join(root, "examples/actions/pages-rerun"), join(stage, "pages-rerun"), {recursive: true});
+  cpSync(join(installedRoot, "examples/actions/pages-rerun"), join(stage, "pages-rerun"), {recursive: true});
   const capture = attempt => {
     const inputs = [`pages-rerun/map-${attempt}.json`, `pages-rerun/jobs-${attempt}.json`];
     const manifest = `pages-attempt-${attempt}.json`;
@@ -99,7 +140,7 @@ try {
   assert.match(pagesRetry, /"deploy":\n  observed: failure -> success/);
 
   const rerun = "failed-jobs-rerun";
-  cpSync(join(root, "examples/actions", rerun), join(stage, rerun), {recursive: true});
+  cpSync(join(installedRoot, "examples/actions", rerun), join(stage, rerun), {recursive: true});
   const recordRerun = attempt => {
     const inputs = [join(rerun, `map-${attempt}.json`), join(rerun, `jobs-${attempt}.json`)];
     const manifest = `failed-jobs-attempt-${attempt}.json`;
@@ -112,7 +153,7 @@ try {
   assert.doesNotMatch(rerunReport, /"core"/);
 
   const platformFixture = "platform gate rerun";
-  cpSync(join(root, "examples/actions/platform-gate-rerun"), join(stage, platformFixture), {recursive: true});
+  cpSync(join(installedRoot, "examples/actions/platform-gate-rerun"), join(stage, platformFixture), {recursive: true});
   const recordPlatform = attempt => {
     const map = join(platformFixture, `map-${attempt}.json`);
     const pages = [1, 2].map(page => join(platformFixture, `attempt-${attempt}-page-${page}.json`));
@@ -132,7 +173,7 @@ try {
   const summaryTrace = JSON.parse(cli("trace-recorded-actions", "build-summary", ...afterPlatform));
   assert.deepEqual(summaryTrace.job.gate, {state: "ready"});
 
-  cpSync(join(root, "examples/actions/grid-logic-release-skip"), join(stage, "grid-release"), {recursive: true});
+  cpSync(join(installedRoot, "examples/actions/grid-logic-release-skip"), join(stage, "grid-release"), {recursive: true});
   const grid = ["grid-release/map.json", "grid-release/jobs.json"];
   const inventory = JSON.parse(cli("list-actions-jobs", "49079369000", "1", grid[1]));
   assert.deepEqual(inventory.jobs.map(j => [j.job_id, j.conclusion]),

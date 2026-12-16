@@ -123,9 +123,12 @@ samples=./node_modules/runnel/examples
 The first command names `test` as a blocker for `publish`. The trace shows why
 that leaves `archive` waiting, and the comparison shows what changed after
 `test` succeeded. The installed package contains the CLI, compiled modules,
-and the two teaching snapshots. The larger Actions captures and development
-docs stay in the source checkout. This is a local package, not a published npm
-release.
+the walkthrough guides and their saved examples. For the longer walkthroughs,
+copy `node_modules/runnel/examples` to a working directory and replace
+`node bin/runnel.mjs` with the installed `runnel` command. Those samples are
+small synthetic inputs or minimal projections of public runs, not raw logs.
+The compiler, tests and repository configuration stay in the source checkout.
+This is a local package, not a published npm release.
 
 The verification workflow runs the source tests and demo separately from the
 offline installed-package checks on Ubuntu and macOS. Each job starts from
