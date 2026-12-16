@@ -125,6 +125,8 @@ try {
   assert.match(bottlenecks, /"publish" \(unknown\) awaited by 1: "archive"/);
   const firstTrace = cli("trace", "--text", interrupted, "archive");
   assert.match(firstTrace, /"archive": observed unknown; gate waiting for "publish"/);
+  assert.match(cli("downstream", "--text", interrupted, "test"),
+    /"archive": observed unknown; gate waiting for "publish"\n    "test" -> "publish" -> "archive"/);
   const recovery = cli("compare", "--text", interrupted, recovered);
   assert.match(recovery, /"test":\n  observed: failure -> success/);
 
@@ -237,6 +239,13 @@ try {
     /"publish-release": observed skipped; gate blocked by "build-assets"/);
   const skipped = cli("trace-recorded-actions", "--text", "publish-release", "grid-manifest.json", ...grid);
   assert.match(skipped, /"publish-release": observed skipped; gate blocked by "build-assets"/);
+  const gridDownstream = JSON.parse(cli("downstream", "grid-snapshot.json", "build-assets"));
+  assert.equal(gridDownstream.job.observation, "failure");
+  assert.deepEqual(gridDownstream.descendants, [{
+    id: "publish-release", observation: "skipped",
+    gate: {state: "blocked", by: [{id: "build-assets", conclusion: "failure"}], awaiting: []},
+    path: ["build-assets", "publish-release"],
+  }]);
   const gridPage = join(stage, grid[1]);
   writeFileSync(gridPage, readFileSync(gridPage, "utf8") + "\n");
   const refusedExplain = run(exe, [...prefix, "explain-recorded-actions",
@@ -260,7 +269,7 @@ try {
   const rejected = run(exe, [...prefix, "import-recorded-actions", "manifest.json", ...inputs], stage, 2);
   assert.equal(rejected.stdout, "");
   assert.match(rejected.stderr, /digest mismatch for page 1/);
-  console.log(`Installed ${archive}: offline inventory, record, import, snapshot and capture trace, bottlenecks, trace and impact comparison, real and synthetic rerun replay, and changed-page rejection passed.`);
+  console.log(`Installed ${archive}: offline inventory, record, import, upstream and downstream paths, capture trace, bottlenecks, trace and impact comparison, real and synthetic rerun replay, and changed-page rejection passed.`);
 } finally {
   rmSync(stage, {recursive: true, force: true});
 }

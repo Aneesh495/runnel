@@ -21,10 +21,10 @@ flowchart TD
     U["User-authored snapshot"] --> S
     S --> G["Graph: validate references, cycles and canonical order"]
     G --> E["Analysis and Gate: direct prerequisite state"]
-    G --> T["Trace: one upstream path per observed prerequisite"]
+    G --> T["Trace: canonical shortest upstream or downstream paths"]
     E --> T
     E --> O["Explain, compare and bottlenecks"]
-    T --> O2["Selected-job trace"]
+    T --> O2["Selected-job trace or downstream report"]
 ```
 
 The [Node CLI](../bin/runnel.mjs) handles filenames, UTF-8/JSON, hashing,
@@ -35,7 +35,7 @@ argument parsing and output. The ReScript modules own the meaning:
 | `src/ActionsImport.resi` | Validates numeric identities and capture counts. The mapped path requires an exact row-to-map match. | Display names do not establish identity or edges. Matching a declared attempt does not authenticate the files. |
 | `src/Snapshot.resi` and `src/Graph.resi` | Decode and validate the versioned snapshot; reject unknown dependencies, duplicate edges and cycles. The graph owns its validated views. | Canonical prerequisite order is an analysis order, not dispatch history. |
 | `src/Gate.res` and `src/Analysis.resi` | Report the selected observation and its gate separately, using only the recorded states of direct prerequisites. | A ready job need not have launched, and a blocked job is not an observed skip. |
-| `src/Trace.res` | Walk upstream from a selected job, retaining one shortest witness per ancestor with deterministic tie-breaking. | A witness is a dependency path, not a proven historical cause, critical path or time estimate. |
+| `src/Trace.res` | Walk either direction from a selected job, retaining one shortest witness per included job with deterministic tie-breaking. | A witness is a dependency path, not a proven historical cause, critical path or time estimate. |
 
 Digests are over the bytes consumed by the CLI. Replaying a manifest checks
 the map and page digests in order before using them. The manifest is not a
@@ -88,6 +88,7 @@ node bin/runnel.mjs trace-recorded-actions --text publish-release \
 node bin/runnel.mjs trace --text "$scratch/snapshot.json" publish-release > "$scratch/projected.txt"
 cmp "$scratch/direct.txt" "$scratch/projected.txt"
 cat "$scratch/direct.txt"
+node bin/runnel.mjs downstream --text "$scratch/snapshot.json" build-assets
 rm -rf "$scratch"
 ```
 
@@ -95,6 +96,8 @@ The example's publish job is *recorded* as skipped. Its gate is *inferred*
 to be blocked by the failed build. The files contain a minimal public
 projection, not the complete original API response. The same analysis runs
 whether you keep a snapshot for later reuse or trace directly from the capture.
+The last command follows that reviewed edge in the opposite direction,
+starting from the failed build.
 
 ## Release gates
 

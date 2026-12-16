@@ -2,7 +2,7 @@
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import * as actions from "../src/ActionsImport.res.mjs";
-import {bottlenecks, bottlenecksText, compare, compareText, explain, explainText, trace, traceText} from "../src/Snapshot.res.mjs";
+import {bottlenecks, bottlenecksText, compare, compareText, downstream, downstreamText, explain, explainText, trace, traceText} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
 // from job IDs before writing into a terminal. Only report row breaks survive.
@@ -101,6 +101,7 @@ const commandGroups = [
   ["Snapshots", [
     ["explain", "[--text] SNAPSHOT.json", "Show each job’s recorded observation and its dependency gate."],
     ["trace", "[--text] SNAPSHOT.json JOB_ID", "Follow one job upstream to recorded failures and unfinished prerequisites."],
+    ["downstream", "[--text] SNAPSHOT.json JOB_ID", "Show downstream paths, with recorded outcomes and direct gates kept separate."],
     ["bottlenecks", "[--json] SNAPSHOT.json", "Rank direct prerequisites by the number of jobs they affect."],
     ["compare", "[--text] BEFORE.json AFTER.json", "Show changed observations and gates between snapshots."],
   ]],
@@ -334,10 +335,13 @@ function main(args) {
     return jsonMode ? print(bottlenecks(snapshot.value)) : print(bottlenecksText(snapshot.value), true);
   }
   const traceTextMode = args.length === 4 && args[1] === "--text";
-  if (args[0] === "trace" && (traceTextMode || (args.length === 3 && args[1] !== "--text"))) {
+  if ((command === "trace" || command === "downstream") &&
+      (traceTextMode || (args.length === 3 && args[1] !== "--text"))) {
     const snapshot = readSnapshot(args[traceTextMode ? 2 : 1]);
     if (snapshot.error) return fail(snapshot.error, true);
-    const render = traceTextMode ? traceText : trace;
+    const render = command === "downstream"
+      ? (traceTextMode ? downstreamText : downstream)
+      : (traceTextMode ? traceText : trace);
     const report = render(snapshot.value, args[traceTextMode ? 3 : 2]);
     return report.TAG === "Error" ? fail(report._0, true) : print(report, traceTextMode);
   }

@@ -25,3 +25,6 @@ let job: (t, string) => option<job>
 
 /** Read an observation without copying the job's dependency list. */
 let observation: (t, string) => option<Gate.observation>
+
+/** Return detached, canonically ordered direct dependents, if the job is known. */
+let dependents: (t, string) => option<array<string>>

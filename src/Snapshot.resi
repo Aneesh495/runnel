@@ -33,3 +33,8 @@ let compareImpactText: (JSON.t, JSON.t) => result<string, string>
 
 /** Encode the same impact sets without relying on terminal formatting. */
 let compareImpact: (JSON.t, JSON.t) => result<JSON.t, string>
+
+/** Report a job and shortest structural paths to its descendants, with direct gates only. */
+let downstream: (JSON.t, string) => result<JSON.t, string>
+
+let downstreamText: (JSON.t, string) => result<string, string>

@@ -133,12 +133,14 @@ let encodeGate = (gate: Gate.readiness) =>
     ])
   }
 
-let encodeReport = (row: Analysis.report) =>
-  obj([
+let reportFields = (row: Analysis.report) =>
+  [
     ("id", str(row.id)),
     ("observation", str(observationName(row.observation))),
     ("gate", encodeGate(row.gate)),
-  ])
+  ]
+
+let encodeReport = row => obj(reportFields(row))
 
 let decodeGraph = value =>
   switch strictObject(value, "snapshot", ["version", "jobs"]) {
@@ -381,6 +383,43 @@ let traceText = (value, id) =>
     }
     if lines->Array.length == 1 {
       lines->Array.push("No upstream non-success or unfinished observations.")
+    }
+    lines->Array.join("\n")
+  })
+
+let downstreamRows = (value, id) =>
+  decodeGraph(value)->Result.flatMap(graph =>
+    switch Trace.downstream(graph, id) {
+    | Some(report) => Ok(report)
+    | None => Error("unknown job " ++ quote(id))
+    }
+  )
+
+let downstream = (value, id) =>
+  downstreamRows(value, id)->Result.map((report: Trace.downstreamReport) => {
+    let descendants = report.descendants->Array.map((row: Trace.descendant) => {
+      let fields = reportFields(row.job)
+      fields->Array.push(("path", JSON.Encode.stringArray(row.path)))
+      obj(fields)
+    })
+    obj([
+      ("version", JSON.Encode.int(1)),
+      ("job", encodeReport(report.job)),
+      ("descendants", JSON.Encode.array(descendants)),
+    ])
+  })
+
+let downstreamText = (value, id) =>
+  downstreamRows(value, id)->Result.map((report: Trace.downstreamReport) => {
+    let lines = [renderRow(report.job)]
+    if report.descendants->Array.length == 0 {
+      lines->Array.push("No downstream jobs in the saved graph.")
+    } else {
+      lines->Array.push("Downstream jobs (structural paths, not execution evidence):")
+      report.descendants->Array.forEach((row: Trace.descendant) => {
+        lines->Array.push("  " ++ renderRow(row.job))
+        lines->Array.push("    " ++ renderPath(row.path))
+      })
     }
     lines->Array.join("\n")
   })
