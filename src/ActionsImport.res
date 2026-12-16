@@ -268,6 +268,11 @@ let compareImpact = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt
     Snapshot.compareImpact(before, after)
   )
 
+let compareTraces = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, id) =>
+  compareAttempts(beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt, (before, after, _, _) =>
+    Snapshot.compareTraces(before, after, id)
+  )
+
 let coverageText = (coverage: attemptCoverage) =>
   Int.toString(coverage.taggedJobs) ++ "/" ++ Int.toString(coverage.totalJobs) ++ " jobs"
 

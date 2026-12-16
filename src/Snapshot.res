@@ -327,29 +327,39 @@ let unfinishedName = (state: Trace.unfinishedState) =>
   | StillRunning => "running"
   }
 
-let trace = (value, id) =>
-  traceRows(value, id)->Result.map((report: Trace.report) => {
-    let recorded = report.recordedNonSuccess->Array.map((row: Trace.recorded) =>
-      obj([
-        ("id", str(row.id)),
-        ("conclusion", str(conclusionName(row.conclusion))),
-        ("path", JSON.Encode.stringArray(row.path)),
-      ])
-    )
-    let unfinished = report.unfinished->Array.map((row: Trace.unfinished) =>
-      obj([
-        ("id", str(row.id)),
-        ("observation", str(unfinishedName(row.state))),
-        ("path", JSON.Encode.stringArray(row.path)),
-      ])
-    )
+let encodeTrace = (report: Trace.report) => {
+  let recorded = report.recordedNonSuccess->Array.map((row: Trace.recorded) =>
     obj([
-      ("version", JSON.Encode.int(1)),
-      ("job", encodeReport(report.job)),
-      ("recordedNonSuccess", JSON.Encode.array(recorded)),
-      ("unfinished", JSON.Encode.array(unfinished)),
+      ("id", str(row.id)),
+      ("conclusion", str(conclusionName(row.conclusion))),
+      ("path", JSON.Encode.stringArray(row.path)),
     ])
-  })
+  )
+  let unfinished = report.unfinished->Array.map((row: Trace.unfinished) =>
+    obj([
+      ("id", str(row.id)),
+      ("observation", str(unfinishedName(row.state))),
+      ("path", JSON.Encode.stringArray(row.path)),
+    ])
+  )
+  obj([
+    ("version", JSON.Encode.int(1)),
+    ("job", encodeReport(report.job)),
+    ("recordedNonSuccess", JSON.Encode.array(recorded)),
+    ("unfinished", JSON.Encode.array(unfinished)),
+  ])
+}
+
+let trace = (value, id) => traceRows(value, id)->Result.map(encodeTrace)
+
+let compareTraces = (before, after, id) =>
+  withComparableGraphs(before, after, (beforeGraph, afterGraph) =>
+    switch (Trace.trace(beforeGraph, id), Trace.trace(afterGraph, id)) {
+    | (Some(earlier), Some(later)) =>
+      Ok(obj([("before", encodeTrace(earlier)), ("after", encodeTrace(later))]))
+    | _ => Error("unknown job " ++ quote(id))
+    }
+  )->Result.flatMap(result => result)
 
 // Keep every ID quoted, so arrows inside IDs are distinct from path separators.
 let renderPath = path => path->Array.map(quote)->Array.join(" -> ")

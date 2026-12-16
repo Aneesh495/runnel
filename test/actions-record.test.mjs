@@ -375,3 +375,52 @@ test("partial metadata counts each job once, including a job tagged in overlappi
   const report = accepted(cli("compare-recorded-actions", "--text", manifest, ...beforeInputs, "--", ...after));
   assert.match(report, /Saved run_attempt coverage: before 1\/4 jobs; after 0\/4 jobs\./);
 });
+
+test("recorded trace comparison shows a recovered gate without inventing a job run", t => {
+  const {before, after} = pair(t);
+  const result = JSON.parse(accepted(cli(
+    "compare-recorded-actions", "--trace", "publish", ...before, "--", ...after,
+  )));
+  assert.equal(result.version, 1);
+  assert.deepEqual(result.declared_attempts, {run_id: 750001, before: 1, after: 3});
+  assert.deepEqual(result.traces, {
+    before: JSON.parse(accepted(cli("trace-recorded-actions", "publish", ...before))),
+    after: JSON.parse(accepted(cli("trace-recorded-actions", "publish", ...after))),
+  });
+  assert.equal(result.traces.before.job.observation, "queued");
+  assert.equal(result.traces.after.job.observation, "queued");
+  assert.equal(result.traces.before.job.gate.state, "blocked");
+  assert.equal(result.traces.after.job.gate.state, "ready");
+  assert.deepEqual(result.traces.before.recordedNonSuccess, [
+    {id: "test", conclusion: "failure", path: ["publish", "test"]},
+  ]);
+  assert.deepEqual(result.traces.after.recordedNonSuccess, []);
+});
+
+test("recorded trace comparison still validates every saved row and workflow edge", t => {
+  const {create, before, after} = pair(t);
+  const changed = JSON.parse(readFileSync(retryMap));
+  changed.jobs.find(job => job.id === "scan").needs = [];
+  const changedMap = create("rewired-map.json", JSON.stringify(changed));
+  const changedManifest = create("rewired-manifest.json",
+    accepted(record("750001", "3", changedMap, retryPage)));
+  const trace = (...args) => cli("compare-recorded-actions", "--trace", "build", ...args);
+  rejected(trace(...before, "--", changedManifest, changedMap, retryPage),
+    /incompatible workflow: "scan" dependencies differ/);
+  const editedPage = create("edited-page.json", readFileSync(retryPage, "utf8") + " ");
+  rejected(trace(...before, "--", after[0], retryMap, editedPage), /after: digest mismatch/);
+  rejected(trace(...after, "--", ...before), /before attempt 3 must precede after attempt 1/);
+  rejected(cli("compare-recorded-actions", "--trace", "not-a-job", ...before, "--", ...after),
+    /unknown job "not-a-job"/);
+});
+
+test("recorded trace comparison rejects missing targets and competing options before reading files", () => {
+  for (const options of [["--trace"], ["--trace", "--text"],
+    ["--trace", "publish", "--impact-json"], ["--impact", "--trace", "publish"]]) {
+    const result = cli("compare-recorded-actions", ...options,
+      "missing-manifest", "missing-map", "missing-page", "--", "missing", "missing", "missing");
+    assert.equal(result.status, 64);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /^usage: runnel compare-recorded-actions /);
+  }
+});
