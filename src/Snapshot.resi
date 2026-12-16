@@ -27,3 +27,6 @@ let bottlenecksText: JSON.t => result<string, string>
 
 /** Compare direct affected-job sets across snapshots with identical topology. */
 let compareImpactText: (JSON.t, JSON.t) => result<string, string>
+
+/** Encode the same impact sets without relying on terminal formatting. */
+let compareImpact: (JSON.t, JSON.t) => result<JSON.t, string>

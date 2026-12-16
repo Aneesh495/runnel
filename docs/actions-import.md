@@ -186,7 +186,30 @@ Rows list both counts and the exact added or removed job IDs, so an
 unchanged count does not hide a change in membership. Failed and unfinished
 prerequisites are separate sections. The report omits unchanged sets and
 does not estimate duration, attribute historical causes, or infer unrecorded
-job transitions. `--impact` is a terminal view; the default JSON is unchanged.
+job transitions. The default JSON is unchanged. Use `--impact-json` instead of
+`--impact` to consume the same sets without parsing the terminal text:
+
+```json
+{
+  "version": 1,
+  "declared_attempts": {"run_id": 750007, "before": 1, "after": 2},
+  "impact": {
+    "recordedNonSuccess": [
+      {"id": "verify-linux", "beforeCount": 1, "afterCount": 0, "added": [], "removed": ["package"]},
+      {"id": "verify-macos", "beforeCount": 0, "afterCount": 1, "added": ["package"], "removed": []}
+    ],
+    "unfinished": [
+      {"id": "verify-macos", "beforeCount": 2, "afterCount": 0, "added": [], "removed": ["build-summary", "package"]}
+    ]
+  }
+}
+```
+
+That output is from the [two-platform example](#two-platform-checks-one-package-gate).
+Groups and ID arrays are ordered by ID. Empty groups are retained, unchanged
+sets are omitted, and a swap is shown even if both counts match. The format
+inherits the manifest and same-topology checks; the declared metadata and
+affected counts do not certify actual job execution.
 
 ## Walk through a two-page export offline
 

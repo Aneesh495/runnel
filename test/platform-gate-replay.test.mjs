@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
@@ -90,4 +90,49 @@ test("a missing second page cannot be mistaken for an unchanged or skipped packa
   assert.equal(result.status, 2);
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /expected 4 unique observations, found 2/);
+});
+
+test("impact JSON returns versioned additions and removals without claiming job execution", t => {
+  const [before, after] = captures(t);
+  const result = JSON.parse(success("compare-recorded-actions", "--impact-json",
+    ...before.group, "--", ...after.group));
+  assert.deepEqual(result, {
+    version: 1,
+    declared_attempts: {run_id: 750007, before: 1, after: 2},
+    impact: {
+      recordedNonSuccess: [
+        {id: "verify-linux", beforeCount: 1, afterCount: 0, added: [], removed: ["package"]},
+        {id: "verify-macos", beforeCount: 0, afterCount: 1, added: ["package"], removed: []},
+      ],
+      unfinished: [{
+        id: "verify-macos", beforeCount: 2, afterCount: 0, added: [],
+        removed: ["build-summary", "package"],
+      }],
+    },
+  });
+});
+
+test("impact JSON uses the same capture checks and excludes competing format flags", t => {
+  const [before, after] = captures(t);
+  const reversed = call("compare-recorded-actions", "--impact-json", ...after.group, "--", ...before.group);
+  assert.equal(reversed.status, 2);
+  assert.equal(reversed.stdout, "");
+  assert.match(reversed.stderr, /must precede/);
+  const missing = call("compare-recorded-actions", "--impact-json", ...before.group, "--", ...after.group.slice(0, -1));
+  assert.equal(missing.status, 2);
+  assert.equal(missing.stdout, "");
+  assert.match(missing.stderr, /after: manifest lists 2 pages, got 1/);
+  const changedPage = after.group[0] + ".changed-page";
+  writeFileSync(changedPage, readFileSync(after.group[2], "utf8") + "\n");
+  const changed = call("compare-recorded-actions", "--impact-json", ...before.group, "--",
+    after.group[0], after.group[1], changedPage, after.group[3]);
+  assert.equal(changed.status, 2);
+  assert.equal(changed.stdout, "");
+  assert.match(changed.stderr, /after: digest mismatch for page 1/);
+  const competing = call("compare-recorded-actions", "--impact-json", "--text", ...before.group, "--", ...after.group);
+  assert.equal(competing.status, 64);
+  assert.equal(competing.stdout, "");
+  const raw = call("compare-actions", "--impact-json", ...before.group.slice(1), "--", ...after.group.slice(1));
+  assert.equal(raw.status, 64);
+  assert.equal(raw.stdout, "");
 });

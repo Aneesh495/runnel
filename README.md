@@ -77,7 +77,8 @@ job directly. In the [Grid Logic release example](docs/actions-import.md#trace-a
 GitHub recorded publication as skipped; the reviewed map separately explains
 that its build prerequisite did not succeed.
 Use `compare-recorded-actions --impact` to see which direct affected-job
-sets changed between two recorded attempts.
+sets changed between two recorded attempts. Use `--impact-json` for the
+same changes in a versioned form suitable for scripts.
 A synthetic 802-job regression case exercises that comparison across nine saved
 pages per attempt, with different page boundaries, page order, and mapping order.
 It checks exact output and equal-size changes, not a throughput guarantee.

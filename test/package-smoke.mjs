@@ -178,6 +178,11 @@ try {
   const afterPlatform = recordPlatform(2);
   const platformImpact = cli("compare-recorded-actions", "--impact", ...beforePlatform, "--", ...afterPlatform);
   assert.match(platformImpact, /"verify-linux": 1 -> 0; removed "package"\n  "verify-macos": 0 -> 1; added "package"/);
+  const platformImpactJSON = JSON.parse(
+    cli("compare-recorded-actions", "--impact-json", ...beforePlatform, "--", ...afterPlatform)
+  );
+  assert.deepEqual(platformImpactJSON.impact.recordedNonSuccess.map(row => [row.id, row.added, row.removed]),
+    [["verify-linux", [], ["package"]], ["verify-macos", ["package"], []]]);
   const packageTrace = JSON.parse(cli("trace-recorded-actions", "package", ...afterPlatform));
   assert.equal(packageTrace.job.observation, "queued");
   assert.deepEqual(packageTrace.job.gate, {
