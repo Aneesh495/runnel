@@ -389,20 +389,19 @@ let addAffected = (groups, id, observation, dependent) =>
 
 let compareId = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
 
+let rankGroups = groups =>
+  groups->Belt.MutableMap.String.toArray
+  ->Array.map(((_, group)) => group)
+  ->Belt.SortArray.stableSortBy((a, b) => b.affected->Array.length - a.affected->Array.length)
+  ->Array.map(group => {...group, affected: group.affected->Belt.SortArray.stableSortBy(compareId)})
+
 let renderGroups = (groups, verb, heading, lines) => {
-  let ranked = groups
-    ->Belt.MutableMap.String.toArray
-    ->Array.map(((_, group)) => group)
-    ->Belt.SortArray.stableSortBy((a, b) =>
-      b.affected->Array.length - a.affected->Array.length
-    )
-  if ranked->Array.length > 0 {
+  if groups->Array.length > 0 {
     lines->Array.push(heading)
-    ranked->Array.forEach(group => {
-      let ids = group.affected->Belt.SortArray.stableSortBy(compareId)
+    groups->Array.forEach(group => {
       lines->Array.push(
         "  " ++ quote(group.id) ++ " (" ++ observationName(group.observation) ++ ") " ++
-        verb ++ " " ++ Int.toString(ids->Array.length) ++ ": " ++ quotedIds(ids),
+        verb ++ " " ++ Int.toString(group.affected->Array.length) ++ ": " ++ quotedIds(group.affected),
       )
     })
   }
@@ -434,14 +433,32 @@ let prerequisiteGroups = (graph, rows: array<Analysis.report>) => {
   (blockers, pending)
 }
 
-let bottlenecksText = value =>
+let rankedPrerequisites = value =>
   decodeGraph(value)->Result.map(graph => {
     let rows = Analysis.explain(graph)
     let (blockers, pending) = prerequisiteGroups(graph, rows)
-    if rows->Array.length == 0 {
+    (rows->Array.length, rankGroups(blockers), rankGroups(pending))
+  })
+
+let bottlenecks = value =>
+  rankedPrerequisites(value)->Result.map(((_, blockers, pending)) => {
+    let encode = (group: prerequisiteGroup) => obj([
+      ("id", str(group.id)),
+      ("observation", str(observationName(group.observation))),
+      ("affected", JSON.Encode.array(group.affected->Array.map(str))),
+    ])
+    obj([
+      ("version", JSON.Encode.int(1)),
+      ("recordedNonSuccess", JSON.Encode.array(blockers->Array.map(encode))),
+      ("unfinished", JSON.Encode.array(pending->Array.map(encode))),
+    ])
+  })
+
+let bottlenecksText = value =>
+  rankedPrerequisites(value)->Result.map(((total, blockers, pending)) => {
+    if total == 0 {
       "No jobs in snapshot."
-    } else if blockers->Belt.MutableMap.String.size == 0 &&
-      pending->Belt.MutableMap.String.size == 0 {
+    } else if blockers->Array.length == 0 && pending->Array.length == 0 {
       "No unfinished or non-successful direct prerequisites for jobs recorded as queued or unknown."
     } else {
       let lines = ["Direct prerequisites for jobs recorded as queued or unknown:"]
@@ -451,7 +468,6 @@ let bottlenecksText = value =>
       lines->Array.join("\n")
     }
   })
-
 
 let affectedBy = (groups, id) =>
   switch groups->Belt.MutableMap.String.get(id) {

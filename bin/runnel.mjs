@@ -2,7 +2,7 @@
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import * as actions from "../src/ActionsImport.res.mjs";
-import {bottlenecksText, compare, compareText, explain, explainText, trace, traceText} from "../src/Snapshot.res.mjs";
+import {bottlenecks, bottlenecksText, compare, compareText, explain, explainText, trace, traceText} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
 // from job IDs before writing into a terminal. Only report row breaks survive.
@@ -101,7 +101,7 @@ const commandGroups = [
   ["Snapshots", [
     ["explain", "[--text] SNAPSHOT.json", "Show each job’s recorded observation and its dependency gate."],
     ["trace", "[--text] SNAPSHOT.json JOB_ID", "Follow one job upstream to recorded failures and unfinished prerequisites."],
-    ["bottlenecks", "SNAPSHOT.json", "Rank direct prerequisites by the number of jobs they affect."],
+    ["bottlenecks", "[--json] SNAPSHOT.json", "Rank direct prerequisites by the number of jobs they affect."],
     ["compare", "[--text] BEFORE.json AFTER.json", "Show changed observations and gates between snapshots."],
   ]],
   ["Saved GitHub Actions pages", [
@@ -114,7 +114,7 @@ const commandGroups = [
     ["import-recorded-actions", "MANIFEST MAP PAGE...", "Verify capture digests and output a snapshot."],
     ["explain-recorded-actions", "[--text] MANIFEST MAP PAGE...", "Verify the capture and show every job’s observation and gate."],
     ["trace-recorded-actions", "[--text] JOB_ID MANIFEST MAP PAGE...", "Verify the capture and follow one job upstream."],
-    ["bottlenecks-recorded-actions", "MANIFEST MAP PAGE...", "Verify the capture and rank direct prerequisites."],
+    ["bottlenecks-recorded-actions", "[--json] MANIFEST MAP PAGE...", "Verify the capture and rank direct prerequisites."],
     ["compare-recorded-actions", "[--text | --impact] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...",
       "Compare attempts of one run. --impact shows changed affected-job sets. An attempt number does not prove a job ran again."],
   ]],
@@ -220,13 +220,16 @@ function main(args) {
     return report.TAG === "Error" ? fail(report._0, true) : print(report, textMode);
   }
   if (args[0] === "bottlenecks-recorded-actions") {
-    if (args.length < 4 || args.slice(1).includes("--text")) {
+    const jsonMode = option === "--json";
+    const files = args.slice(jsonMode ? 2 : 1);
+    if (files.length < 3 || files.includes("--text") || files.includes("--json")) {
       return usage("bottlenecks-recorded-actions");
     }
-    const capture = readRecordedCapture(args.slice(1));
+    const capture = readRecordedCapture(files);
     if (capture.error) return fail(capture.error, true);
     const snapshot = actions.run(capture.map, capture.pages, capture.manifest.attempt);
     if (snapshot.TAG === "Error") return fail(snapshot._0, true);
+    if (jsonMode) return print(bottlenecks(snapshot._0));
     const report = bottlenecksText(snapshot._0);
     if (report.TAG === "Error") return fail(report._0, true);
     const {run_id: run, attempt} = capture.manifest;
@@ -297,12 +300,14 @@ function main(args) {
     return print(render(before.value, after.value), comparisonTextMode);
   }
   if (args[0] === "bottlenecks") {
-    if (args.length !== 2 || !args[1] || args[1].startsWith("-")) {
+    const jsonMode = option === "--json";
+    const files = args.slice(jsonMode ? 2 : 1);
+    if (files.length !== 1 || !files[0] || files[0].startsWith("-")) {
       return usage("bottlenecks");
     }
-    const snapshot = readSnapshot(args[1]);
+    const snapshot = readSnapshot(files[0]);
     if (snapshot.error) return fail(snapshot.error, true);
-    return print(bottlenecksText(snapshot.value), true);
+    return jsonMode ? print(bottlenecks(snapshot.value)) : print(bottlenecksText(snapshot.value), true);
   }
   const traceTextMode = args.length === 4 && args[1] === "--text";
   if (args[0] === "trace" && (traceTextMode || (args.length === 3 && args[1] !== "--text"))) {
