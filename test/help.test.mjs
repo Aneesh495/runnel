@@ -36,6 +36,7 @@ test("command help exposes signatures and cautions without opening a capture", (
   const compare = cli("compare-recorded-actions", "--help").stdout;
   assert.match(compare, /--impact/);
   assert.match(compare, /--trace JOB_ID/);
+  assert.match(compare, /--rows-json shows changed saved provider rows/);
   assert.match(compare, /not prove/);
   assert.match(compare, /BEFORE_PAGE\.\.\. -- AFTER_MANIFEST/);
 });

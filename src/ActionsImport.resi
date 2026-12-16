@@ -15,6 +15,9 @@ let compareImpact: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>,
 /** Trace one job with its saved provider rows in both captures, without claiming execution. */
 let compareTraces: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, option<float>, string) => result<JSON.t, string>
 
+/** Compare raw saved provider rows separately from normalized observations and gates. */
+let compareRows: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, option<float>) => result<JSON.t, string>
+
 /** Render observed changes or direct impact with optional saved metadata coverage. */
 let compareRecordedText: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, option<float>, bool) => result<string, string>
 
