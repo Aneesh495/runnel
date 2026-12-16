@@ -93,8 +93,10 @@ let graphMessage = (issue: Graph.issue) =>
     "graph: " ++ quote(job) ++ " repeats dependency " ++ quote(needs)
   | UnknownDependency({job, needs}) =>
     "graph: " ++ quote(job) ++ " depends on undefined job " ++ quote(needs)
-  | CycleRemainder(ids) =>
-    "graph: dependency cycle prevents ordering " ++ JSON.stringify(JSON.Encode.stringArray(ids))
+  | CycleRemainder({unresolved, witness}) =>
+    "graph: dependency cycle prevents ordering; cycle witness " ++
+    JSON.stringify(JSON.Encode.stringArray(witness)) ++
+    "; unresolved jobs " ++ JSON.stringify(JSON.Encode.stringArray(unresolved))
   }
 
 let obj = entries => JSON.Encode.object(Dict.fromArray(entries))
