@@ -21,6 +21,11 @@
   },
   "files": [
     "bin/runnel.mjs",
+    "docs/actions-import.md",
+    "docs/design.md",
+    "docs/graph.md",
+    "docs/snapshot.md",
+    "examples/actions/**/*.json",
     "examples/interrupted.json",
     "examples/recovered.json",
     "src/ActionsImport.res.mjs",

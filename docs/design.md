@@ -32,10 +32,10 @@ argument parsing and output. The ReScript modules own the meaning:
 
 | Boundary | What it guarantees | What it cannot tell you |
 | --- | --- | --- |
-| [ActionsImport](../src/ActionsImport.resi) | Validates numeric identities and capture counts. The mapped path requires an exact row-to-map match. | Display names do not establish identity or edges. Matching a declared attempt does not authenticate the files. |
-| [Snapshot](../src/Snapshot.resi) and [Graph](../src/Graph.resi) | Decode and validate the versioned snapshot; reject unknown dependencies, duplicate edges and cycles. The graph owns its validated views. | Canonical prerequisite order is an analysis order, not dispatch history. |
-| [Gate](../src/Gate.res) and [Analysis](../src/Analysis.resi) | Report the selected observation and its gate separately, using only the recorded states of direct prerequisites. | A ready job need not have launched, and a blocked job is not an observed skip. |
-| [Trace](../src/Trace.res) | Walk upstream from a selected job, retaining one shortest witness per ancestor with deterministic tie-breaking. | A witness is a dependency path, not a proven historical cause, critical path or time estimate. |
+| `src/ActionsImport.resi` | Validates numeric identities and capture counts. The mapped path requires an exact row-to-map match. | Display names do not establish identity or edges. Matching a declared attempt does not authenticate the files. |
+| `src/Snapshot.resi` and `src/Graph.resi` | Decode and validate the versioned snapshot; reject unknown dependencies, duplicate edges and cycles. The graph owns its validated views. | Canonical prerequisite order is an analysis order, not dispatch history. |
+| `src/Gate.res` and `src/Analysis.resi` | Report the selected observation and its gate separately, using only the recorded states of direct prerequisites. | A ready job need not have launched, and a blocked job is not an observed skip. |
+| `src/Trace.res` | Walk upstream from a selected job, retaining one shortest witness per ancestor with deterministic tie-breaking. | A witness is a dependency path, not a proven historical cause, critical path or time estimate. |
 
 Digests are over the bytes consumed by the CLI. Replaying a manifest checks
 the map and page digests in order before using them. The manifest is not a
