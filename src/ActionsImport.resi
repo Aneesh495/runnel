@@ -12,7 +12,7 @@ let compareText: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, o
 /** Encode changed direct affected-job sets from two compatible saved captures. */
 let compareImpact: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, option<float>) => result<JSON.t, string>
 
-/** Trace a selected job in both compatible captures without claiming execution. */
+/** Trace one job with its saved provider rows in both captures, without claiming execution. */
 let compareTraces: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, option<float>, string) => result<JSON.t, string>
 
 /** Render observed changes or direct impact with optional saved metadata coverage. */

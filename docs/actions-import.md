@@ -194,9 +194,18 @@ example, the gate becomes ready while `publish` stays queued. A cleared
 blocker is not evidence that the selected job ran. This mode cannot be
 combined with text or impact options.
 
+`recorded_rows.before` and `recorded_rows.after` retain the selected job's
+numeric `job_id`, exact saved `status` and `conclusion`, and its own
+`saved_run_attempt` (null if this row has no attempt tag). This keeps a
+provider conclusion such as `neutral` visible even when the model maps it
+to `unknown`. In the real failed-job rerun below, the
+`core` row got a different numeric ID even though the original export
+retained its execution timestamps and conclusion. Neither a new ID nor a
+matching attempt tag establishes that the job executed again.
+
 ### Compare affected-job sets
 
-Replace `--text` in the command above with `--impact` to compare which
+Replace `--text` in the whole-run comparison with `--impact` to compare which
 queued or unknown jobs each direct prerequisite affected, rather than
 listing per-job observation and gate changes. In the worked example,
 `publish` is recorded as queued in both captures. It disappears from both
