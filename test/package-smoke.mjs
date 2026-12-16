@@ -246,6 +246,8 @@ try {
     gate: {state: "blocked", by: [{id: "build-assets", conclusion: "failure"}], awaiting: []},
     path: ["build-assets", "publish-release"],
   }]);
+  assert.equal(cli("downstream-recorded-actions", "build-assets", "grid-manifest.json", ...grid),
+    cli("downstream", "grid-snapshot.json", "build-assets"));
   const gridPage = join(stage, grid[1]);
   writeFileSync(gridPage, readFileSync(gridPage, "utf8") + "\n");
   const refusedExplain = run(exe, [...prefix, "explain-recorded-actions",
@@ -256,6 +258,10 @@ try {
     "grid-manifest.json", ...grid], stage, 2);
   assert.equal(refusedTrace.stdout, "");
   assert.match(refusedTrace.stderr, /digest mismatch for page 1/);
+  const refusedDownstream = run(exe, [...prefix, "downstream-recorded-actions", "build-assets",
+    "grid-manifest.json", ...grid], stage, 2);
+  assert.equal(refusedDownstream.stdout, "");
+  assert.match(refusedDownstream.stderr, /digest mismatch for page 1/);
 
   const parallelPage = join(stage, parallel[2]);
   writeFileSync(parallelPage, readFileSync(parallelPage, "utf8") + "\n");
