@@ -65,6 +65,11 @@ try {
   const parallel = ["parallel/map.json", "parallel/page-1.json", "parallel/page-2.json"];
   writeFileSync(join(stage, "parallel-manifest.json"), cli("record-actions", "750003", "2", ...parallel));
   const ranked = cli("bottlenecks-recorded-actions", "parallel-manifest.json", ...parallel);
+  const rankedJSON = JSON.parse(cli("bottlenecks-recorded-actions", "--json", "parallel-manifest.json", ...parallel));
+  assert.equal(rankedJSON.version, 1);
+  assert.deepEqual(rankedJSON.recordedNonSuccess[0], {
+    id: "validate-lockfile", observation: "failure", affected: ["build-linux", "build-macos"],
+  });
   assert.match(ranked, /"validate-lockfile" \(failure\) blocks 2: "build-linux", "build-macos"/);
 
   cpSync(join(root, "examples/actions"), join(stage, "attempts"), {recursive: true});

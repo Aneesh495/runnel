@@ -91,5 +91,5 @@ test("the bottleneck command requires one snapshot file", () => {
   const invalid = run("bottlenecks");
   assert.equal(invalid.status, 64);
   assert.equal(invalid.stdout, "");
-  assert.match(invalid.stderr, /runnel bottlenecks SNAPSHOT\.json/);
+  assert.match(invalid.stderr, /runnel bottlenecks \[--json\] SNAPSHOT\.json/);
 });

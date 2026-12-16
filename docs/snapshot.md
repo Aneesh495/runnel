@@ -115,8 +115,8 @@ or skipped unless the saved snapshot records it.
 ## Rank direct prerequisites
 
 Run `runnel bottlenecks SNAPSHOT.json` to find where to start investigating
-without picking a job first. This is a terminal report, separate from the
-versioned JSON commands. It ranks prerequisites independently in two groups:
+without picking a job first. The terminal report is the default. Both
+formats rank prerequisites independently in two groups:
 
 - **Recorded non-success:** failed, cancelled, or skipped jobs that block
   `all-succeeded` dependents.
@@ -129,3 +129,12 @@ in lexical order. Counts reflect direct edges, and the same dependent can
 appear under multiple prerequisites. A missing job observation is not evidence
 of a skip. No duration, critical path, or historical reason is inferred. Use
 `trace --text` to follow a named job further upstream.
+
+
+For use in scripts, run `runnel bottlenecks --json SNAPSHOT.json`. The report
+has `version: 1` and arrays named `recordedNonSuccess` and `unfinished`. Each
+entry contains the prerequisite `id`, its observed `observation`, and the
+sorted IDs in `affected`. The length of `affected` is the count in the text
+report. A valid snapshot with no qualifying edges returns both arrays empty;
+an invalid snapshot writes no JSON. The same format is available on recorded
+Actions captures using `runnel bottlenecks-recorded-actions --json MANIFEST MAP PAGE...`.

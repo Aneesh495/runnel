@@ -390,6 +390,13 @@ node bin/runnel.mjs bottlenecks-recorded-actions parallel-manifest.json \
   "$fixture/map.json" "$fixture/page-1.json" "$fixture/page-2.json"
 ```
 
+Use `bottlenecks-recorded-actions --json MANIFEST MAP PAGE...` to script this
+report. The command verifies the same capture bytes before emitting anything.
+Its [versioned groups](snapshot.md#rank-direct-prerequisites) are identical
+to running `bottlenecks --json` on the imported snapshot. The JSON names
+observed prerequisites only; it does not add any claim about which attempt
+actually executed a job.
+
 `validate-lockfile` ranks first in recorded non-success because it directly
 blocks both builds. The diagnostic summary is not included in that count:
 its all-settled gate accepts the completed failure. `compatibility` is listed

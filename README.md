@@ -24,7 +24,8 @@ node bin/runnel.mjs bottlenecks examples/interrupted.json
 
 `explain`, `compare`, and `trace` write versioned JSON without `--text`.
 Use `runnel help COMMAND` for the installed CLI’s argument order and options.
-`bottlenecks` is a terminal report. The comparison prints only changed recorded
+`bottlenecks` defaults to a terminal report; pass `--json` to use it in scripts.
+The comparison prints only changed recorded
 observations and dependency gates.
 
 Start with `bottlenecks` when you do not know which job to look at. It ranks
