@@ -152,15 +152,18 @@ let decodePages = (pages, runId, runLabel, declaredAttempt, includeNames) => {
   (observations, names, observedAttempt.contents, taggedJobs, {taggedJobs: taggedJobs->Belt.MutableSet.String.size, totalJobs: actual})
 }
 
+let byNumericJobId = observations =>
+  observations->Belt.MutableMap.String.toArray
+  ->Belt.SortArray.stableSortBy(((_, (left, _)), (_, (right, _))) =>
+    left < right ? -1 : left > right ? 1 : 0
+  )
+
 let inventory = (runId, attempt, pages) => {
   try {
     let (observations, names, observedAttempt, _, _) = decodePages(
       pages, runId, "declared run", Some(attempt), true,
     )
-    let ordered = observations->Belt.MutableMap.String.toArray
-      ->Belt.SortArray.stableSortBy(((_, (left, _)), (_, (right, _))) =>
-        left < right ? -1 : left > right ? 1 : 0
-      )
+    let ordered = byNumericJobId(observations)
     let rows = ordered->Array.map(((key, (id, current))) => {
       let facts = [
         ("job_id", JSON.Encode.float(id)),
@@ -177,6 +180,33 @@ let inventory = (runId, attempt, pages) => {
       ("run_id", JSON.Encode.float(runId)),
       ("declared_attempt", JSON.Encode.float(attempt)),
       ("observed_attempt", observedAttempt->Option.mapOr(JSON.Encode.null, JSON.Encode.float)),
+      ("jobs", JSON.Encode.array(rows)),
+    ]))
+  } catch {
+  | InvalidCapture(message) => Error(message)
+  }
+}
+
+let project = (runId, attempt, pages) => {
+  try {
+    let (observations, _, observedAttempt, taggedJobs, coverage) = decodePages(
+      pages, runId, "declared run", Some(attempt), false,
+    )
+    let rows = observations->byNumericJobId->Array.map(((key, (id, current))) => {
+      let required = [
+        ("id", JSON.Encode.float(id)),
+        ("run_id", JSON.Encode.float(runId)),
+        ("status", encoded(current.status)),
+        ("conclusion", current.conclusion->Option.mapOr(JSON.Encode.null, encoded)),
+      ]
+      switch observedAttempt {
+      | Some(value) if taggedJobs->Belt.MutableSet.String.has(key) =>
+        obj(required->Array.concat([("run_attempt", JSON.Encode.float(value))]))
+      | _ => obj(required)
+      }
+    })
+    Ok(obj([
+      ("total_count", JSON.Encode.int(coverage.totalJobs)),
       ("jobs", JSON.Encode.array(rows)),
     ]))
   } catch {

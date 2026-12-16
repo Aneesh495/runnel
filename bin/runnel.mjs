@@ -106,6 +106,7 @@ const commandGroups = [
   ]],
   ["Saved GitHub Actions pages", [
     ["list-actions-jobs", "RUN_ID ATTEMPT PAGE...", "List observed jobs before writing an explicit dependency map."],
+    ["project-actions", "RUN_ID ATTEMPT PAGE...", "Emit one minimal jobs page without names or unrelated metadata."],
     ["import-actions", "MAP PAGE...", "Convert reviewed mappings and saved job pages into a snapshot."],
     ["compare-actions", "[--text] BEFORE_MAP BEFORE_PAGE... -- AFTER_MAP AFTER_PAGE...", "Compare two mapped captures of the same workflow run."],
     ["record-actions", "RUN_ID ATTEMPT MAP PAGE...", "Validate a capture and print a digest manifest without altering the inputs."],
@@ -149,9 +150,9 @@ function main(args) {
     console.log(`Usage: runnel ${name} ${details.signature}\n\n${details.description}`);
     return 0;
   }
-  if (args[0] === "list-actions-jobs") {
+  if (command === "list-actions-jobs" || command === "project-actions") {
     if (args.length < 4) {
-      return usage("list-actions-jobs");
+      return usage(command);
     }
     const runId = numberFromArgument(args[1]);
     if (!positiveInteger(runId)) return fail("run ID must be a positive safe integer", true);
@@ -163,7 +164,8 @@ function main(args) {
       if (page.error) return fail(`page ${i + 1}: ${page.error}`, true);
       pages.push(page.value);
     }
-    const result = actions.inventory(runId, attempt, pages);
+    const decode = command === "project-actions" ? actions.project : actions.inventory;
+    const result = decode(runId, attempt, pages);
     return result.TAG === "Error" ? fail(result._0, true) : print(result);
   }
   if (args[0] === "record-actions" && args.length >= 5) {

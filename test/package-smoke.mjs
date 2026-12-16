@@ -107,6 +107,12 @@ try {
   writeFileSync(join(stage, "manifest.json"), cli("record-actions", "750002", "1", ...inputs));
   const snapshot = cli("import-recorded-actions", "manifest.json", ...inputs);
   assert.equal(snapshot, cli("import-actions", ...inputs));
+  const projected = cli("project-actions", "750002", "1", ...inputs.slice(1));
+  writeFileSync(join(stage, "minimal-jobs.json"), projected);
+  assert.equal(snapshot, cli("import-actions", inputs[0], "minimal-jobs.json"));
+  assert.ok(JSON.parse(projected).jobs.every(row => !("name" in row) && !("steps" in row)));
+  assert.equal(run(exe, [...prefix, "project-actions", "750002", "1", inputs[1]], stage, 2).stdout, "");
+
   assert.deepEqual(JSON.parse(snapshot).jobs.map(job => [job.id, job.observation]),
     [["linux", "cancelled"], ["macos", "failure"]]);
   writeFileSync(join(stage, "snapshot.json"), snapshot);

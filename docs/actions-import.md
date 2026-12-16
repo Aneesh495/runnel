@@ -69,6 +69,34 @@ The trace reports a failed test and a scan still running. It does not claim eith
    than calling the release skipped. A short capture fails even before a map
    exists. Record and trace only after the inventory and map check out.
 
+## Make a minimal jobs page
+
+If you need a smaller input for reproducing an observation, run `project-actions`
+before recording it. Review the mapping privately first if you need provider names
+to identify a row. This command does not need a map:
+
+```sh
+node bin/runnel.mjs project-actions 49079369000 1 saved-jobs.json > minimal-jobs.json
+node bin/runnel.mjs record-actions 49079369000 1 reviewed-map.json minimal-jobs.json > minimal-manifest.json
+node bin/runnel.mjs trace-recorded-actions --text publish-release \
+  minimal-manifest.json reviewed-map.json minimal-jobs.json
+```
+
+Use a new output filename, not one of the input pages. For a paginated capture,
+pass every saved page after the attempt number; the command validates the whole
+capture before writing a single page sorted by numeric job ID. It retains only
+`id`, `run_id`, raw `status`, raw `conclusion`, and each job's saved `run_attempt`
+if present. No display names, URLs, steps, runner labels, or other fields are
+copied. A tag is never filled in from a different job or the declared attempt.
+If otherwise identical rows are repeated, their evidence collapses to one row;
+an actual saved tag, if present on a copy, is retained.
+
+This is a field projection, not anonymization or provenance. Numeric IDs and
+raw state strings may still identify a run or carry sensitive data. Review the
+page and map before sharing either. A new digest manifest describes the bytes
+of this new page, not the original files. A manifest made from the original
+pages cannot verify the projected page.
+
 ## Mapping
 
 The REST rows record jobs, but they are not a dependency graph. Provide a version-1 map containing a numeric `run_id` and a `jobs` array. Each entry maps one numeric Actions `job_id` to a stable Runnel `id`, a `needs` array of stable IDs, and a `condition` of `all-succeeded` or `all-settled`. Copy dependencies from the workflow or its reviewed expansion; names alone are not IDs. Assign individual stable IDs for matrix jobs. Runnel models these two gates, not arbitrary workflow expressions or platform scheduling.
