@@ -30,6 +30,7 @@ try {
   const files = artifact.files.map(entry => entry.path);
   assert.deepEqual(files.toSorted(), [
     "README.md", "bin/runnel.mjs", "package.json", "src/ActionsImport.res.mjs",
+    "examples/interrupted.json", "examples/recovered.json",
     "src/Analysis.res.mjs", "src/Gate.res.mjs", "src/Graph.res.mjs",
     "src/Snapshot.res.mjs", "src/Trace.res.mjs",
   ].toSorted());
@@ -56,10 +57,16 @@ try {
     [["linux", "cancelled"], ["macos", "failure"]]);
   writeFileSync(join(stage, "snapshot.json"), snapshot);
   assert.match(cli("trace", "--text", "snapshot.json", "macos"), /"macos": observed failure/);
-  cpSync(join(root, "examples/interrupted.json"), join(stage, "interrupted.json"));
-  const bottlenecks = cli("bottlenecks", "interrupted.json");
+  const samples = join("node_modules", "runnel", "examples");
+  const interrupted = join(samples, "interrupted.json");
+  const recovered = join(samples, "recovered.json");
+  const bottlenecks = cli("bottlenecks", interrupted);
   assert.match(bottlenecks, /"test" \(failure\) blocks 1: "publish"/);
   assert.match(bottlenecks, /"publish" \(unknown\) awaited by 1: "archive"/);
+  const firstTrace = cli("trace", "--text", interrupted, "archive");
+  assert.match(firstTrace, /"archive": observed unknown; gate waiting for "publish"/);
+  const recovery = cli("compare", "--text", interrupted, recovered);
+  assert.match(recovery, /"test":\n  observed: failure -> success/);
 
   cpSync(join(root, "examples/actions/parallel"), join(stage, "parallel"), {recursive: true});
   const parallel = ["parallel/map.json", "parallel/page-1.json", "parallel/page-2.json"];

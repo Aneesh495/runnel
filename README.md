@@ -101,17 +101,31 @@ That smoke test also replays the two captures from the platform-gate
 example and the real failed-job rerun. It checks that matching attempt tags
 do not turn an unchanged result into a reported execution.
 
-To try the package yourself with Node.js 24, run `npm ci --ignore-scripts`
-and `npm pack` from this checkout. Then, in a separate working directory:
+To try the package yourself with Node.js 24, build a tarball from the checkout:
 
 ```sh
-npm install --ignore-scripts /path/to/runnel/runnel-0.1.0.tgz
-./node_modules/.bin/runnel trace --text /path/to/runnel/examples/interrupted.json archive
+npm ci --ignore-scripts
+npm pack
 ```
 
-The tarball contains the CLI and its compiled modules. The source checkout
-contains the examples and development docs. This is a local package, not a
-published npm release.
+Then open a separate working directory, install the tarball, and use the two
+example snapshots bundled with it. You no longer need the source checkout to
+run these commands:
+
+```sh
+npm install --ignore-scripts /absolute/path/to/runnel-0.1.0.tgz
+samples=./node_modules/runnel/examples
+./node_modules/.bin/runnel bottlenecks "$samples/interrupted.json"
+./node_modules/.bin/runnel trace --text "$samples/interrupted.json" archive
+./node_modules/.bin/runnel compare --text "$samples/interrupted.json" "$samples/recovered.json"
+```
+
+The first command names `test` as a blocker for `publish`. The trace shows why
+that leaves `archive` waiting, and the comparison shows what changed after
+`test` succeeded. The installed package contains the CLI, compiled modules,
+and the two teaching snapshots. The larger Actions captures and development
+docs stay in the source checkout. This is a local package, not a published npm
+release.
 
 The verification workflow runs the source tests and demo separately from the
 offline installed-package checks on Ubuntu and macOS. Each job starts from

@@ -21,6 +21,8 @@
   },
   "files": [
     "bin/runnel.mjs",
+    "examples/interrupted.json",
+    "examples/recovered.json",
     "src/ActionsImport.res.mjs",
     "src/Analysis.res.mjs",
     "src/Gate.res.mjs",
