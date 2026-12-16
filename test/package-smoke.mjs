@@ -165,6 +165,14 @@ try {
   assert.match(rerunReport, /"browser-smoke":\n  observed: failure -> success/);
   assert.doesNotMatch(rerunReport, /"core"/);
 
+  const realCore = JSON.parse(cli("compare-recorded-actions", "--trace", "core",
+    ...recordRerun(1), "--", ...recordRerun(2)));
+  assert.deepEqual(realCore.recorded_rows, {
+    before: {job_id: 152500084985, status: "completed", conclusion: "success", saved_run_attempt: 1},
+    after: {job_id: 152500881703, status: "completed", conclusion: "success", saved_run_attempt: 2},
+  });
+  assert.deepEqual(realCore.traces.before, realCore.traces.after);
+
   const platformFixture = "platform gate rerun";
   cpSync(join(installedRoot, "examples/actions/platform-gate-rerun"), join(stage, platformFixture), {recursive: true});
   const recordPlatform = attempt => {

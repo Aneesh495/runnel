@@ -116,7 +116,7 @@ const commandGroups = [
     ["trace-recorded-actions", "[--text] JOB_ID MANIFEST MAP PAGE...", "Verify the capture and follow one job upstream."],
     ["bottlenecks-recorded-actions", "[--json] MANIFEST MAP PAGE...", "Verify the capture and rank direct prerequisites."],
     ["compare-recorded-actions", "[--text | --impact | --impact-json | --trace JOB_ID] BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...",
-      "Compare attempts of one run. --impact shows changed affected-job sets; --impact-json emits them as JSON. --trace returns both upstream traces for one job. An attempt number does not prove a job ran again."],
+      "Compare attempts of one run. --impact shows changed affected-job sets; --impact-json emits them as JSON. --trace returns both upstream traces and saved rows for one job. An attempt number does not prove a job ran again."],
   ]],
 ];
 const commandHelp = new Map(commandGroups.flatMap(([, commands]) =>
@@ -281,7 +281,7 @@ function main(args) {
     if (traceMode) {
       const pair = actions.compareTraces(...inputs, jobId);
       if (pair.TAG === "Error") return fail(pair._0, true);
-      return print({TAG: "Ok", _0: {version: 1, declared_attempts: declaration, traces: pair._0}});
+      return print({TAG: "Ok", _0: {version: 1, declared_attempts: declaration, ...pair._0}});
     }
     if (impactJSON) {
       const delta = actions.compareImpact(...inputs);

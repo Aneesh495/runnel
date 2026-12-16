@@ -424,3 +424,40 @@ test("recorded trace comparison rejects missing targets and competing options be
     assert.match(result.stderr, /^usage: runnel compare-recorded-actions /);
   }
 });
+
+test("recorded trace preserves provider IDs and labels without inferring execution", t => {
+  const create = scratch(t);
+  const captured = "examples/actions/failed-jobs-rerun";
+  const saved = attempt => {
+    const files = [`${captured}/map-${attempt}.json`, `${captured}/jobs-${attempt}.json`];
+    return [create(`recorded-${attempt}.json`,
+      accepted(record("49532475089", String(attempt), ...files))), ...files];
+  };
+  const before = saved(1), after = saved(2);
+  const paired = id => JSON.parse(accepted(cli(
+    "compare-recorded-actions", "--trace", id, ...before, "--", ...after,
+  )));
+  const core = paired("core");
+  assert.deepEqual(core.recorded_rows, {
+    before: {job_id: 152500084985, status: "completed", conclusion: "success", saved_run_attempt: 1},
+    after: {job_id: 152500881703, status: "completed", conclusion: "success", saved_run_attempt: 2},
+  });
+  assert.equal(core.traces.before.job.observation, "success");
+  assert.deepEqual(core.traces.before, core.traces.after);
+  assert.equal(paired("browser-smoke").recorded_rows.before.conclusion, "failure");
+});
+
+test("recorded trace distinguishes raw conclusions from normalized unknowns", t => {
+  const create = scratch(t);
+  const afterPage = JSON.parse(readFileSync(retryPage));
+  afterPage.jobs.find(job => job.id === 830104).status = "completed";
+  afterPage.jobs.find(job => job.id === 830104).conclusion = "neutral";
+  afterPage.jobs.find(job => job.id === 830101).run_attempt = 3;
+  const pageFile = create("neutral.json", JSON.stringify(afterPage));
+  const before = [create("before.json", accepted(record("750001", "1", map, ...pages))), map, ...pages];
+  const after = [create("later.json", accepted(record("750001", "3", retryMap, pageFile))), retryMap, pageFile];
+  const result = JSON.parse(accepted(cli("compare-recorded-actions", "--trace", "publish", ...before, "--", ...after)));
+  assert.equal(result.traces.after.job.observation, "unknown");
+  assert.deepEqual(result.recorded_rows.after,
+    {job_id: 830104, status: "completed", conclusion: "neutral", saved_run_attempt: null});
+});
