@@ -9,6 +9,9 @@ let compare: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, optio
 
 let compareText: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, option<float>) => result<string, string>
 
+/** Encode changed direct affected-job sets from two compatible saved captures. */
+let compareImpact: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, option<float>) => result<JSON.t, string>
+
 /** Render observed changes or direct impact with optional saved metadata coverage. */
 let compareRecordedText: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, option<float>, option<float>, bool) => result<string, string>
 

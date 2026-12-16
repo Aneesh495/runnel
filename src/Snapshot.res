@@ -481,7 +481,15 @@ let difference = (left, right) => {
     ->Belt.SortArray.stableSortBy(compareId)
 }
 
-let renderImpactChanges = (before, after, heading, lines) => {
+type impactChange = {
+  id: string,
+  beforeCount: int,
+  afterCount: int,
+  added: array<string>,
+  removed: array<string>,
+}
+
+let impactChanges = (before, after) => {
   let ids = Belt.MutableSet.String.make()
   before->Belt.MutableMap.String.forEach((id, _) => ids->Belt.MutableSet.String.add(id))
   after->Belt.MutableMap.String.forEach((id, _) => ids->Belt.MutableSet.String.add(id))
@@ -492,32 +500,64 @@ let renderImpactChanges = (before, after, heading, lines) => {
     let added = difference(current, previous)
     let removed = difference(previous, current)
     if added->Array.length != 0 || removed->Array.length != 0 {
-      let components = [
-        "  " ++ quote(id) ++ ": " ++ Int.toString(previous->Array.length) ++ " -> " ++
-          Int.toString(current->Array.length),
-      ]
-      if added->Array.length != 0 {
-        components->Array.push("added " ++ quotedIds(added))
-      }
-      if removed->Array.length != 0 {
-        components->Array.push("removed " ++ quotedIds(removed))
-      }
-      rows->Array.push(components->Array.join("; "))
+      rows->Array.push({
+        id,
+        beforeCount: previous->Array.length,
+        afterCount: current->Array.length,
+        added,
+        removed,
+      })
     }
   })
+  rows
+}
+
+let groupedImpactChanges = (before, after) =>
+  withComparableGraphs(before, after, (beforeGraph, afterGraph) => {
+    let (beforeBlockers, beforePending) = prerequisiteGroups(beforeGraph, Analysis.explain(beforeGraph))
+    let (afterBlockers, afterPending) = prerequisiteGroups(afterGraph, Analysis.explain(afterGraph))
+    (impactChanges(beforeBlockers, afterBlockers), impactChanges(beforePending, afterPending))
+  })
+
+let compareImpact = (before, after) =>
+  groupedImpactChanges(before, after)->Result.map(((blockers, pending)) => {
+    let encode = (row: impactChange) => obj([
+      ("id", str(row.id)),
+      ("beforeCount", JSON.Encode.int(row.beforeCount)),
+      ("afterCount", JSON.Encode.int(row.afterCount)),
+      ("added", JSON.Encode.stringArray(row.added)),
+      ("removed", JSON.Encode.stringArray(row.removed)),
+    ])
+    obj([
+      ("recordedNonSuccess", JSON.Encode.array(blockers->Array.map(encode))),
+      ("unfinished", JSON.Encode.array(pending->Array.map(encode))),
+    ])
+  })
+
+let renderImpactChanges = (rows: array<impactChange>, heading, lines) => {
   if rows->Array.length != 0 {
     lines->Array.push(heading)
-    rows->Array.forEach(row => lines->Array.push(row))
+    rows->Array.forEach(row => {
+      let components = [
+        "  " ++ quote(row.id) ++ ": " ++ Int.toString(row.beforeCount) ++ " -> " ++
+          Int.toString(row.afterCount),
+      ]
+      if row.added->Array.length != 0 {
+        components->Array.push("added " ++ quotedIds(row.added))
+      }
+      if row.removed->Array.length != 0 {
+        components->Array.push("removed " ++ quotedIds(row.removed))
+      }
+      lines->Array.push(components->Array.join("; "))
+    })
   }
 }
 
 let compareImpactText = (before, after) =>
-  withComparableGraphs(before, after, (beforeGraph, afterGraph) => {
-    let (beforeBlockers, beforePending) = prerequisiteGroups(beforeGraph, Analysis.explain(beforeGraph))
-    let (afterBlockers, afterPending) = prerequisiteGroups(afterGraph, Analysis.explain(afterGraph))
+  groupedImpactChanges(before, after)->Result.map(((blockers, pending)) => {
     let lines = ["Direct prerequisite impact changes for jobs recorded as queued or unknown:"]
-    renderImpactChanges(beforeBlockers, afterBlockers, "Recorded non-success:", lines)
-    renderImpactChanges(beforePending, afterPending, "Unfinished or unknown:", lines)
+    renderImpactChanges(blockers, "Recorded non-success:", lines)
+    renderImpactChanges(pending, "Unfinished or unknown:", lines)
     if lines->Array.length == 1 {
       lines->Array.push("No direct prerequisite impact changes.")
     }

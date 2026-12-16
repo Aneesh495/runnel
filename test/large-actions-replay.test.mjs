@@ -78,4 +78,15 @@ test("recorded 802-job sparse workflow reports direct impact consistently across
   // Queued and running are both unfinished prerequisites for packaging.
   // Their status swaps change direct eligibility under validate, not package impact.
   assert.doesNotMatch(impact, /Unfinished or unknown:|"package-[0-9]+"|"build-399"/);
+
+  const compareJSON = (left, right) =>
+    run("compare-recorded-actions", "--impact-json", ...left, "--", ...right);
+  const json = compareJSON(before, after);
+  assert.equal(compareJSON(reorderedBefore, reorderedAfter), json);
+  assert.deepEqual(JSON.parse(json).impact, {
+    recordedNonSuccess: [{
+      id: "validate", beforeCount: 398, afterCount: 398, added: ["build-000"], removed: ["build-001"],
+    }],
+    unfinished: [],
+  });
 });
