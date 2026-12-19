@@ -351,4 +351,14 @@ function main(args) {
   return usage(command);
 }
 
+// A reader that stops early, such as "runnel explain run.json | head", closes
+// the pipe while a large report is still being written. That is the reader's
+// choice, not a failure of the command, so leave quietly instead of raising an
+// unhandled EPIPE error. Any other stdout failure is still reported.
+process.stdout.on("error", error => {
+  if (error.code === "EPIPE") process.exit(0);
+  console.error("runnel: cannot write output (" + (error.code ?? "I/O error") + ")");
+  process.exit(2);
+});
+
 process.exitCode = main(process.argv.slice(2));
