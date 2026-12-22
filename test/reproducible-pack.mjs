@@ -1,3 +1,4 @@
+import {gunzipSync} from "node:zlib";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync} from "node:fs";
@@ -13,6 +14,18 @@ export function compareArchives(before, after) {
       `independent tarballs differ: ${digest(before)} (${before.length} bytes) vs ` +
       `${digest(after)} (${after.length} bytes)`
     );
+  }
+  // Byte equality is insufficient if both pack invocations emitted truncated
+  // gzip streams or data without the required tar end-of-archive blocks.
+  let contents;
+  try {
+    contents = gunzipSync(before);
+  } catch (error) {
+    throw new Error("invalid release tarball: " + error.message);
+  }
+  if (contents.length < 1536 || contents.length % 512 !== 0 ||
+      contents.subarray(-1024).some(byte => byte !== 0)) {
+    throw new Error("invalid release tarball: missing aligned tar end blocks");
   }
   return {sha256: digest(before), size: before.length};
 }
