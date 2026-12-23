@@ -27,6 +27,35 @@ export function compareArchives(before, after) {
       contents.subarray(-1024).some(byte => byte !== 0)) {
     throw new Error("invalid release tarball: missing aligned tar end blocks");
   }
+  // Walk normal npm tar headers so two equal archives cannot certify an
+  // empty package, a corrupt header, or a member truncated into padding.
+  const invalid = message => { throw new Error("invalid release tarball: " + message); };
+  const octal = field => {
+    const text = field.toString("ascii").replace(/\0.*$/s, "").trim();
+    if (!/^[0-7]+$/.test(text)) invalid("invalid tar numeric field");
+    const result = Number.parseInt(text, 8);
+    if (!Number.isSafeInteger(result)) invalid("tar numeric field too large");
+    return result;
+  };
+  let offset = 0, members = 0;
+  while (offset < contents.length) {
+    const header = contents.subarray(offset, offset + 512);
+    if (header.every(byte => byte === 0)) {
+      if (contents.length - offset < 1024 || contents.subarray(offset).some(byte => byte !== 0))
+        invalid("invalid tar terminator");
+      if (!members) invalid("empty tar archive");
+      break;
+    }
+    const stored = octal(header.subarray(148, 156));
+    const actual = header.reduce((sum, byte, i) => sum + (i >= 148 && i < 156 ? 32 : byte), 0);
+    if (actual !== stored) invalid("tar header checksum mismatch");
+    const length = octal(header.subarray(124, 136));
+    const next = offset + 512 + Math.ceil(length / 512) * 512;
+    if (!Number.isSafeInteger(next) || next > contents.length - 1024)
+      invalid("truncated tar member");
+    members += 1;
+    offset = next;
+  }
   return {sha256: digest(before), size: before.length};
 }
 
