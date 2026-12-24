@@ -73,6 +73,12 @@ let decodeObservation = (fields, path): observed => {
 type attemptCoverage = {taggedJobs: int, totalJobs: int}
 
 let decodePages = (pages, runId, runLabel, declaredAttempt, includeNames) => {
+  // Native callers can bypass the CLI argument parser, including for empty pages.
+  require(safeInteger(runId) && runId > 0.0, "declared run ID must be a positive safe integer")
+  switch declaredAttempt {
+  | Some(attempt) => require(safeInteger(attempt) && attempt > 0.0, "declared attempt must be a positive safe integer")
+  | None => ()
+  }
   let observations = Belt.MutableMap.String.make()
   let names = Belt.MutableMap.String.make()
   let expected = ref(None)
