@@ -129,7 +129,7 @@ example snapshots bundled with it. You no longer need the source checkout to
 run these commands:
 
 ```sh
-npm install --ignore-scripts /absolute/path/to/runnel-0.1.0.tgz
+npm install --ignore-scripts /absolute/path/to/runnel-0.2.0-preview.tgz
 samples=./node_modules/runnel/examples
 ./node_modules/.bin/runnel bottlenecks "$samples/interrupted.json"
 ./node_modules/.bin/runnel trace --text "$samples/interrupted.json" archive
@@ -144,7 +144,8 @@ copy `node_modules/runnel/examples` to a working directory and replace
 `node bin/runnel.mjs` with the installed `runnel` command. Those samples are
 small synthetic inputs or minimal projections of public runs, not raw logs.
 The compiler, tests and repository configuration stay in the source checkout.
-This is a local package, not a published npm release.
+This is a private npm package; a verified GitHub preview can be installed
+from its tarball. No npm registry publication is implied.
 
 The verification workflow runs the source tests and demo separately from the
 offline installed-package checks on Ubuntu and macOS. Each job starts from

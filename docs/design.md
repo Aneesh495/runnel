@@ -128,3 +128,13 @@ size and SHA-256. The Linux source verification job runs this check too.
 This measures reproducibility on one host and toolchain. It is not proof
 that builds across platforms match, provenance for a published file, or
 a replacement for the separate offline install smoke.
+
+### Versioned preview
+
+The preview declaration names an immutable GitHub prerelease, not a registry
+publish. The release workflow first runs the complete source and offline
+consumer matrix, builds the Linux package from two independent clones,
+checks the digest-bound commit receipt, and compares the pack against a
+separate publish-job checkout. Only a verified push to the owned main
+branch can publish. A pre-existing conflicting tag or incomplete release
+is never overwritten. Verify the checksum before installing the tarball.
