@@ -151,3 +151,18 @@ offline installed-package checks on Ubuntu and macOS. Each job starts from
 its own clean checkout and installs only the locked dependencies, with
 lifecycle scripts disabled. These jobs define the release checks; a local
 pass is not evidence that both hosted jobs passed.
+
+### Structural duration analysis
+
+`runnel critical-path SNAPSHOT.json DURATIONS.json` accepts an explicit
+version-one duration receipt, for example
+`{"version":1,"jobs":[{"id":"build","durationMs":1200}]}`. Supply every job
+in the saved graph exactly once. Missing durations return an incomplete
+result (no predicted makespan or job schedule); invalid, extra or duplicate
+entries fail. The native ReScript model assumes every structural edge must
+finish before its successor and unlimited parallel capacity. It produces
+earliest/latest times, slack, and one deterministic longest root-to-sink
+path; multiple critical branches can exist. It does not claim that the
+recorded job was runnable, ran for that duration, or would follow this schedule.
+The model is bounded to 10,000 jobs and 0–1,000,000,000 integer milliseconds
+per job to keep all sums exact.

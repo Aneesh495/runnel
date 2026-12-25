@@ -2,7 +2,7 @@
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import * as actions from "../src/ActionsImport.res.mjs";
-import {bottlenecks, bottlenecksText, compare, compareText, downstream, downstreamText, explain, explainText, trace, traceText} from "../src/Snapshot.res.mjs";
+import {bottlenecks, bottlenecksText, compare, compareText, criticalPath, downstream, downstreamText, explain, explainText, trace, traceText} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
 // from job IDs before writing into a terminal. Only report row breaks survive.
@@ -103,6 +103,7 @@ const commandGroups = [
     ["trace", "[--text] SNAPSHOT.json JOB_ID", "Follow one job upstream to recorded failures and unfinished prerequisites."],
     ["downstream", "[--text] SNAPSHOT.json JOB_ID", "Show downstream paths, with recorded outcomes and direct gates kept separate."],
     ["bottlenecks", "[--json] SNAPSHOT.json", "Rank direct prerequisites by the number of jobs they affect."],
+    ["critical-path", "SNAPSHOT.json DURATIONS.json", "Model structural critical path from explicit durations, not recorded scheduling."],
     ["compare", "[--text] BEFORE.json AFTER.json", "Show changed observations and gates between snapshots."],
   ]],
   ["Saved GitHub Actions pages", [
@@ -326,6 +327,14 @@ function main(args) {
     if (after.error) return fail(`after: ${after.error}`, comparisonTextMode);
     const render = comparisonTextMode ? compareText : compare;
     return print(render(before.value, after.value), comparisonTextMode);
+  }
+  if (command === "critical-path") {
+    if (args.length !== 3 || args.slice(1).some(file => file.startsWith("-"))) return usage(command);
+    const snapshot = readSnapshot(args[1]);
+    if (snapshot.error) return fail(snapshot.error, true);
+    const durations = readSnapshot(args[2]);
+    if (durations.error) return fail(durations.error, true);
+    return print(criticalPath(snapshot.value, durations.value));
   }
   if (args[0] === "bottlenecks") {
     const jsonMode = option === "--json";

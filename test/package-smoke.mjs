@@ -86,7 +86,7 @@ try {
     "examples/actions/retry-map.json",
     "examples/actions/retry-page.json",
     "src/Analysis.res.mjs", "src/Gate.res.mjs", "src/Graph.res.mjs",
-    "src/Snapshot.res.mjs", "src/Trace.res.mjs",
+    "src/Snapshot.res.mjs", "src/Trace.res.mjs", "src/Timing.res.mjs",
   ].toSorted());
   const manifest = JSON.parse(readFileSync(join(stage, "node_modules/runnel/package.json"), "utf8"));
   const installedRuntime = JSON.parse(readFileSync(
@@ -116,6 +116,11 @@ try {
   assert.deepEqual(JSON.parse(snapshot).jobs.map(job => [job.id, job.observation]),
     [["linux", "cancelled"], ["macos", "failure"]]);
   writeFileSync(join(stage, "snapshot.json"), snapshot);
+  writeFileSync(join(stage,"durations.json"), JSON.stringify({version:1,
+    jobs:[{id:"linux",durationMs:5},{id:"macos",durationMs:8}]}));
+  const timing = JSON.parse(cli("critical-path", "snapshot.json", "durations.json"));
+  assert.equal(timing.makespanMs, 8);
+  assert.deepEqual(timing.criticalPath, ["macos"]);
   assert.match(cli("trace", "--text", "snapshot.json", "macos"), /"macos": observed failure/);
   const samples = join("node_modules", "runnel", "examples");
   const interrupted = join(samples, "interrupted.json");

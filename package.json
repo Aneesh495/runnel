@@ -34,7 +34,8 @@
     "src/Gate.res.mjs",
     "src/Graph.res.mjs",
     "src/Snapshot.res.mjs",
-    "src/Trace.res.mjs"
+    "src/Trace.res.mjs",
+    "src/Timing.res.mjs"
   ],
   "dependencies": {
     "@rescript/runtime": "12.3.1"
