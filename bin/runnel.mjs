@@ -118,6 +118,7 @@ const commandGroups = [
   ]],
   ["Recorded GitHub Actions captures", [
     ["compare-recorded-timing", "BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...", "Compare digest-verified timing evidence for two attempts."],
+    ["performance-recorded-actions", "LIMIT MANIFEST MAP PAGE...", "Compare recorded timing with eligible structural duration evidence and bounded hypothetical savings."],
     ["timeline-recorded-actions", "MANIFEST MAP PAGE...", "Replay digest-verified provider timing evidence and structural anomalies."],
     ["import-recorded-actions", "MANIFEST MAP PAGE...", "Verify capture digests and output a snapshot."],
     ["explain-recorded-actions", "[--text] MANIFEST MAP PAGE...", "Verify the capture and show every job’s observation and gate."],
@@ -204,6 +205,16 @@ function main(args) {
       before.manifest.attempt,after.manifest.attempt);
     if (report.TAG==="Error") return fail(report._0,true);
     return print({TAG:"Ok",_0:{...report._0,before_manifest:before.manifest,after_manifest:after.manifest}});
+  }
+  if (command === "performance-recorded-actions") {
+    if (args.length < 5 || args.slice(1).some(arg=>arg.startsWith("-"))) return usage(command);
+    const limit=numberFromArgument(args[1]);
+    if (!positiveInteger(limit) || limit > 64) return fail("candidate limit must be 1 to 64",true);
+    const capture=readRecordedCapture(args.slice(2));
+    if (capture.error) return fail(capture.error,true);
+    const report=actions.recordedPerformance(capture.map,capture.pages,capture.manifest.attempt,limit);
+    if (report.TAG==="Error") return fail(report._0,true);
+    return print({TAG:"Ok",_0:{...report._0,source_manifest:capture.manifest}});
   }
   if (command === "timeline-recorded-actions") {
     if (args.length < 4 || args.slice(1).some(arg => arg.startsWith("-"))) return usage(command);
