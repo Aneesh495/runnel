@@ -140,3 +140,70 @@ let observation = (graph: t, id: string) =>
 let dependents = (graph: t, id: string) =>
   graph.nodes->Belt.MutableMap.String.get(id)
   ->Option.map(entry => entry.dependents->Belt.Array.copy)
+
+
+// Structural diagnosis only. A direct dependency may still convey a gate
+// condition or observed outcome; never remove it from a workflow.
+type dependencyAlternative =
+  | DirectOnly
+  | Indirect(array<string>)
+  | BudgetExceeded
+
+let alternateDependency = (graph: t, ~jobId: string, ~prerequisite: string, ~maxEdges: int): result<dependencyAlternative, string> => {
+  if maxEdges < 1 || maxEdges > 100000 {
+    Error("maxEdges must be 1..100000")
+  } else {
+    switch graph.nodes->Belt.MutableMap.String.get(jobId) {
+    | None => Error("unknown job")
+    | Some(entry) =>
+      if entry.node.needs->Array.find(id => id == prerequisite) == None {
+        Error("not a direct prerequisite")
+      } else {
+        // Traverse backward from the job, skipping its named direct edge.
+        // Parent links point forward toward the job to recover a witness.
+        let parent = Belt.MutableMap.String.make()
+        parent->Belt.MutableMap.String.set(jobId, jobId)
+        let queue = [jobId]
+        let cursor = ref(0)
+        let examined = ref(0)
+        let found = ref(false)
+        let exhausted = ref(false)
+        while cursor.contents < (queue->Array.length) && !found.contents && !exhausted.contents {
+          let here = queue->Belt.Array.getExn(cursor.contents)
+          cursor.contents = cursor.contents + 1
+          let needs = (graph.nodes->Belt.MutableMap.String.getExn(here)).node.needs
+          let i = ref(0)
+          while i.contents < (needs->Array.length) && !found.contents && !exhausted.contents {
+            let previous = needs->Belt.Array.getExn(i.contents)
+            i.contents = i.contents + 1
+            if examined.contents >= maxEdges {
+              exhausted.contents = true
+            } else {
+              examined.contents = examined.contents + 1
+              if !(here == jobId && previous == prerequisite) && !(parent->Belt.MutableMap.String.has(previous)) {
+                parent->Belt.MutableMap.String.set(previous, here)
+                queue->Array.push(previous)
+                if previous == prerequisite {
+                  found.contents = true
+                }
+              }
+            }
+          }
+        }
+        if found.contents {
+          let path = [prerequisite]
+          let here = ref(prerequisite)
+          while here.contents != jobId {
+            here.contents = parent->Belt.MutableMap.String.getExn(here.contents)
+            path->Array.push(here.contents)
+          }
+          Ok(Indirect(path))
+        } else if exhausted.contents {
+          Ok(BudgetExceeded)
+        } else {
+          Ok(DirectOnly)
+        }
+      }
+    }
+  }
+}
