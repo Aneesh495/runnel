@@ -121,6 +121,10 @@ try {
   const timing = JSON.parse(cli("critical-path", "snapshot.json", "durations.json"));
   assert.equal(timing.makespanMs, 8);
   assert.deepEqual(timing.criticalPath, ["macos"]);
+  writeFileSync(join(stage,"alternative.json"), JSON.stringify({version:1,
+    jobs:[{id:"macos",durationMs:2}]}));
+  const savings = JSON.parse(cli("timing-savings", "snapshot.json", "durations.json", "alternative.json"));
+  assert.equal(savings.alternatives[0].savingsMs,3);
   assert.match(cli("trace", "--text", "snapshot.json", "macos"), /"macos": observed failure/);
   const samples = join("node_modules", "runnel", "examples");
   const interrupted = join(samples, "interrupted.json");

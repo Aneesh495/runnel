@@ -41,3 +41,6 @@ let downstreamText: (JSON.t, string) => result<string, string>
 
 /** Bounded structural duration model; missing weights remain incomplete, not zero. */
 let criticalPath: (JSON.t, JSON.t) => result<JSON.t, string>
+
+/** Independent duration-reduction alternatives on one complete structural baseline. */
+let timingSavings: (JSON.t, JSON.t, JSON.t) => result<JSON.t, string>
