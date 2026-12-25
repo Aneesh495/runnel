@@ -776,11 +776,8 @@ let timingImpact = (snapshot, durations, limit) => decodeGraph(snapshot)->Result
           left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
       let selected = candidates->Belt.Array.slice(~offset=0, ~len=min(limit, candidates->Array.length))
       let outcomes = selected->Array.map(row => {
-        let candidate = Belt.MutableMap.String.make()
-        Graph.order(graph)->Array.forEach(key => candidate->Belt.MutableMap.String.set(
-          key, key == row.id ? 0.0 : weights->Belt.MutableMap.String.getExn(key)))
-        let result = Timing.analyze(graph, candidate)
-        (row, baseline.makespan -. result.makespan, result.criticalPath)
+        let (makespan, path) = Timing.counterfactual(graph, weights, row.id, 0.0)
+        (row, baseline.makespan -. makespan, path)
       })->Belt.SortArray.stableSortBy(((a, x, _), (b, y, _)) =>
         x > y ? -1 : x < y ? 1 :
         a.duration > b.duration ? -1 : a.duration < b.duration ? 1 :
