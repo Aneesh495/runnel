@@ -694,3 +694,68 @@ let criticalPath = (snapshot, durations) => decodeGraph(snapshot)->Result.flatMa
     }
   })
 )
+
+// Each alternative changes only its declared job, preserving the common baseline.
+// It is a different structural model, not a recommendation to change CI.
+let timingSavings = (snapshot, durations, alternatives) => decodeGraph(snapshot)->Result.flatMap(graph =>
+  decodeTiming(graph, durations)->Result.flatMap(((weights, missing)) =>
+    if missing->Array.length > 0 {
+      Error("timing savings needs complete duration evidence")
+    } else {
+      switch strictObject(alternatives, "alternatives", ["version", "jobs"]) {
+      | Error(message) => Error(message)
+      | Ok(root) =>
+        switch (field(root, "version", JSON.Decode.float), field(root, "jobs", JSON.Decode.array)) {
+        | (Some(version), Some(rows)) if version == 1.0 && rows->Array.length > 0 && rows->Array.length <= 64 =>
+          rows->mapIndexed(decodeDuration)->Result.flatMap(changes => {
+            let baseline = Timing.analyze(graph, weights)
+            let seen = Belt.MutableMap.String.make()
+            let problem = ref(None)
+            let outcomes = []
+            changes->Array.forEach(((id, ms)) => {
+              if problem.contents == None {
+                switch weights->Belt.MutableMap.String.get(id) {
+                | None => problem.contents = Some("alternative: unknown job " ++ quote(id))
+                | Some(previous) =>
+                  if seen->Belt.MutableMap.String.has(id) {
+                    problem.contents = Some("alternative: duplicate job " ++ quote(id))
+                  } else if ms > previous {
+                    problem.contents = Some("alternative: replacement duration exceeds baseline for " ++ quote(id))
+                  } else {
+                    seen->Belt.MutableMap.String.set(id, true)
+                    // Clone by explicit graph IDs; no mutation of baseline timings.
+                    let candidate = Belt.MutableMap.String.make()
+                    Graph.order(graph)->Array.forEach(key => candidate->Belt.MutableMap.String.set(
+                      key, key == id ? ms : weights->Belt.MutableMap.String.getExn(key)))
+                    let result = Timing.analyze(graph, candidate)
+                    let before = baseline.rows->Array.filter(row => row.Timing.slack == 0.0)->Array.map(row => row.Timing.id)
+                    let after = result.rows->Array.filter(row => row.Timing.slack == 0.0)->Array.map(row => row.Timing.id)
+                    outcomes->Array.push(obj([
+                      ("id", str(id)), ("baselineDurationMs", JSON.Encode.float(previous)),
+                      ("replacementDurationMs", JSON.Encode.float(ms)),
+                      ("makespanMs", JSON.Encode.float(result.makespan)),
+                      ("savingsMs", JSON.Encode.float(baseline.makespan -. result.makespan)),
+                      ("criticalPath", JSON.Encode.stringArray(result.criticalPath)),
+                      ("newlyCritical", JSON.Encode.stringArray(after->Array.filter(key => !(before->Array.includes(key))))),
+                      ("noLongerCritical", JSON.Encode.stringArray(before->Array.filter(key => !(after->Array.includes(key))))),
+                    ]))
+                  }
+                }
+              }
+            })
+            switch problem.contents {
+            | Some(message) => Error(message)
+            | None => Ok(obj([
+                ("version", JSON.Encode.int(1)), ("model", str("independent-structural-duration-alternatives")),
+                ("baselineMakespanMs", JSON.Encode.float(baseline.makespan)),
+                ("baselineCriticalPath", JSON.Encode.stringArray(baseline.criticalPath)),
+                ("alternatives", JSON.Encode.array(outcomes)),
+              ]))
+            }
+          })
+        | _ => Error("alternatives: expected version 1 and 1 to 64 jobs")
+        }
+      }
+    }
+  )
+)

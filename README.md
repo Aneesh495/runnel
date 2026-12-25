@@ -166,3 +166,13 @@ path; multiple critical branches can exist. It does not claim that the
 recorded job was runnable, ran for that duration, or would follow this schedule.
 The model is bounded to 10,000 jobs and 0–1,000,000,000 integer milliseconds
 per job to keep all sums exact.
+
+`runnel timing-savings SNAPSHOT.json DURATIONS.json ALTERNATIVES.json` evaluates
+1–64 independently specified one-job duration reductions against the same
+complete structural baseline. The alternatives file has the duration-file
+shape and lists one unique existing job per alternative. Results report
+makespan savings, a deterministic longest path and changes to the critical
+set; equal parallel critical paths can make an apparently large local
+speedup yield zero global gain. These are counterfactual structural results,
+not evidence that the workflow can or should be changed, and not combined
+savings when multiple alternatives are shown.
