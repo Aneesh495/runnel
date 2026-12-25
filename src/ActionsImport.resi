@@ -33,3 +33,6 @@ let recordedTimeline: (JSON.t, array<JSON.t>, option<float>) => result<JSON.t, s
 
 /** Compare timing evidence across ordered attempts with equal logical topology. */
 let compareRecordedTiming: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, float, float) => result<JSON.t, string>
+
+/** Combine observed interval evidence and bounded structural impact only on eligible paired durations. */
+let recordedPerformance: (JSON.t, array<JSON.t>, option<float>, int) => result<JSON.t, string>

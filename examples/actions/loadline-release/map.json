@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "run_id": 51784095352,
+  "jobs": [
+    {
+      "job_id": 160090087208,
+      "id": "verify-linux",
+      "needs": [],
+      "condition": "all-succeeded"
+    },
+    {
+      "job_id": 160090596281,
+      "id": "publish",
+      "needs": [
+        "verify-linux"
+      ],
+      "condition": "all-succeeded"
+    }
+  ]
+}

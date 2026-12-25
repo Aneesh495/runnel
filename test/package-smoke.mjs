@@ -62,6 +62,8 @@ try {
     "examples/actions/failed-jobs-rerun/map-2.json",
     "examples/actions/grid-logic-release-skip/jobs.json",
     "examples/actions/grid-logic-release-skip/map.json",
+    "examples/actions/loadline-release/map.json",
+    "examples/actions/loadline-release/jobs.json",
     "examples/actions/map.json",
     "examples/actions/matrix/map.json",
     "examples/actions/matrix/page-1.json",
@@ -135,6 +137,11 @@ try {
   const savedTimeline=JSON.parse(cli("timeline-recorded-actions","manifest.json",...inputs));
   assert.equal(savedTimeline.timeline.pairedIntervals,0);
   assert.equal(savedTimeline.source_manifest.run_id,750002);
+  const releaseCapture=["node_modules/runnel/examples/actions/loadline-release/map.json","node_modules/runnel/examples/actions/loadline-release/jobs.json"];
+  writeFileSync(join(stage,"release-manifest.json"),cli("record-actions","51784095352","1",...releaseCapture));
+  const perf=JSON.parse(cli("performance-recorded-actions","64","release-manifest.json",...releaseCapture));
+  assert.equal(perf.structural.makespanMs,86000);assert.equal(perf.evidence.timeline.observedSpanMs,89000);
+  assert.equal(perf.observedSpanMinusModelMs,3000);
   assert.match(cli("trace", "--text", "snapshot.json", "macos"), /"macos": observed failure/);
   const samples = join("node_modules", "runnel", "examples");
   const interrupted = join(samples, "interrupted.json");

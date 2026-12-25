@@ -226,3 +226,26 @@ structural model. Results are ranked by hypothetical makespan savings, with
 explicit candidate coverage and omitted counts. Tied paths can make a
 long critical job's individual savings zero. This is neither an execution
 plan nor a ranking of jobs outside the evaluated subset.
+
+For saved provider timestamps, use
+`runnel performance-recorded-actions LIMIT MANIFEST MAP PAGE...`.
+The report carries the digest-verified source manifest, observed timeline,
+explicit reasons for excluding duration evidence, and a separate structural
+critical-path/savings model. Only paired terminal success/failure intervals
+within the structural bound supply weights; skipped, cancelled, unknown,
+incomplete or unsupported intervals never become zero-duration jobs. If
+any duration is excluded, the structural model is incomplete and impact
+ranking is unavailable. The span difference is reported only for complete
+weights without observed prerequisite chronology contradictions; it is
+not proof of queue delay or causal lost time.
+
+The bundled `examples/actions/loadline-release` is a minimal projection of
+the actual public Loadline Actions run 51784095352 (attempt 1, commit
+7e391157771e3069a3190ef57d1ee757130bcdb5), fetched on 2026-12-25.
+The reviewed release workflow's publish job requires the reusable verify
+job; its only recorded linux job is mapped as verify-linux. The provider
+recorded 74 seconds for verify, 12 for publish and a 3-second interval
+between them. The structural makespan is 86 seconds and the observed paired
+span is 89 seconds. The fixture preserves recorded IDs, statuses, attempt
+and UTC timestamps, not unrelated provider fields; mapping is human-readable,
+not inferred from job names or a claim about arbitrary Actions conditions.
