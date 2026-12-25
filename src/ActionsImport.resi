@@ -27,3 +27,6 @@ let inventory: (float, float, array<JSON.t>) => result<JSON.t, string>
 /** Validate saved pages and emit a single minimal provider-form jobs page.
     Preserve only numeric identity, observations, and job-level attempt tags. */
 let project: (float, float, array<JSON.t>) => result<JSON.t, string>
+
+/** Decode canonical UTC timestamps only after validating the exact mapped saved capture. */
+let recordedTimeline: (JSON.t, array<JSON.t>, option<float>) => result<JSON.t, string>

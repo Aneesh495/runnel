@@ -384,3 +384,86 @@ let compareRecordedText = (beforeMap, beforePages, afterMap, afterPages, beforeA
       }
     })
   })
+
+// Provider clock conversion accepts only canonical UTC ISO-8601 seconds or
+// milliseconds. All validation and association with the reviewed map is native.
+type providerDate
+@val @scope("Date")
+external parseProviderDate: string => float = "parse"
+@new
+external providerDate: float => providerDate = "Date"
+@send
+external iso: providerDate => string = "toISOString"
+@send
+external replaceOnce: (string, string, string) => string = "replace"
+
+type providerClock = {raw: string, ms: float}
+type savedClock = {started: option<providerClock>, completed: option<providerClock>}
+
+let providerClock = (row, field, path): option<providerClock> =>
+  switch Dict.get(row, field) {
+  | None => None
+  | Some(value) if JSON.stringify(value) == "null" => None
+  | Some(value) =>
+    let raw = string(value, path ++ "." ++ field)
+    let ms = parseProviderDate(raw)
+    require(safeInteger(ms) && ms >= 0.0 && ms <= 1000000000000000.0,
+      path ++ "." ++ field ++ ": invalid UTC timestamp")
+    let canonical = providerDate(ms)->iso
+    require(raw == canonical || raw == canonical->replaceOnce(".000Z", "Z"),
+      path ++ "." ++ field ++ ": expected canonical UTC ISO timestamp")
+    Some({raw, ms})
+  }
+
+let recordedTimeline = (mapping, pages, declaredAttempt) =>
+  decodeCapture(mapping, pages, declaredAttempt, AllRows)->Result.flatMap(capture => {
+    try {
+      let clockById = Belt.MutableMap.String.make()
+      pages->Array.forEachWithIndex((page, pageIndex) => {
+        let pagePath = location("pages", pageIndex)
+        let root = decodeObject(page, pagePath)
+        array(pick(root, "jobs", pagePath), pagePath ++ ".jobs")->Array.forEachWithIndex((job, jobIndex) => {
+          let path = location(pagePath ++ ".jobs", jobIndex)
+          let row = decodeObject(job, path)
+          let key = integerKey(number(row, "id", path, 1.0))
+          let clock: savedClock = {
+            started: providerClock(row, "started_at", path),
+            completed: providerClock(row, "completed_at", path),
+          }
+          switch clockById->Belt.MutableMap.String.get(key) {
+          | Some(previous) => require(previous == clock, path ++ ": conflicting timestamps for job " ++ key)
+          | None => clockById->Belt.MutableMap.String.set(key, clock)
+          }
+        })
+      })
+      let entries = capture.savedRows->Belt.MutableMap.String.toArray
+      let timingRows = entries->Array.map(((id, row)) => {
+        let clock = clockById->Belt.MutableMap.String.getExn(integerKey(row.jobId))
+        obj([
+          ("id", encoded(id)),
+          ("startedMs", clock.started->Option.mapOr(JSON.Encode.null, value => JSON.Encode.float(value.ms))),
+          ("completedMs", clock.completed->Option.mapOr(JSON.Encode.null, value => JSON.Encode.float(value.ms))),
+        ])
+      })
+      let saved = entries->Array.map(((id, row)) => {
+        let clock = clockById->Belt.MutableMap.String.getExn(integerKey(row.jobId))
+        obj([
+          ("id", encoded(id)), ("provider_job_id", JSON.Encode.float(row.jobId)),
+          ("saved_run_attempt", row.attempt->Option.mapOr(JSON.Encode.null, JSON.Encode.float)),
+          ("started_at", clock.started->Option.mapOr(JSON.Encode.null, value => encoded(value.raw))),
+          ("completed_at", clock.completed->Option.mapOr(JSON.Encode.null, value => encoded(value.raw))),
+        ])
+      })
+      Snapshot.recordedTimeline(capture.snapshot, obj([
+        ("version", JSON.Encode.int(1)), ("jobs", JSON.Encode.array(timingRows)),
+      ]))->Result.map(report => obj([
+        ("version", JSON.Encode.int(1)), ("run_id", JSON.Encode.float(capture.runId)),
+        ("declared_attempt", declaredAttempt->Option.mapOr(JSON.Encode.null, JSON.Encode.float)),
+        ("tagged_jobs", JSON.Encode.int(capture.coverage.taggedJobs)),
+        ("total_jobs", JSON.Encode.int(capture.coverage.totalJobs)),
+        ("saved_rows", JSON.Encode.array(saved)), ("timeline", report),
+      ]))
+    } catch {
+    | InvalidCapture(message) => Error(message)
+    }
+  })

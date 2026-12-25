@@ -116,6 +116,7 @@ const commandGroups = [
     ["record-actions", "RUN_ID ATTEMPT MAP PAGE...", "Validate a capture and print a digest manifest without altering the inputs."],
   ]],
   ["Recorded GitHub Actions captures", [
+    ["timeline-recorded-actions", "MANIFEST MAP PAGE...", "Replay digest-verified provider timing evidence and structural anomalies."],
     ["import-recorded-actions", "MANIFEST MAP PAGE...", "Verify capture digests and output a snapshot."],
     ["explain-recorded-actions", "[--text] MANIFEST MAP PAGE...", "Verify the capture and show every job’s observation and gate."],
     ["trace-recorded-actions", "[--text] JOB_ID MANIFEST MAP PAGE...", "Verify the capture and follow one job upstream."],
@@ -188,6 +189,14 @@ function main(args) {
       mapping_sha256: capture.mappingDigest, page_sha256: capture.pageDigests,
     }, null, 2) + "\n");
     return 0;
+  }
+  if (command === "timeline-recorded-actions") {
+    if (args.length < 4 || args.slice(1).some(arg => arg.startsWith("-"))) return usage(command);
+    const capture = readRecordedCapture(args.slice(1));
+    if (capture.error) return fail(capture.error, true);
+    const report = actions.recordedTimeline(capture.map, capture.pages, capture.manifest.attempt);
+    if (report.TAG === "Error") return fail(report._0, true);
+    return print({TAG:"Ok", _0:{...report._0, source_manifest:capture.manifest}});
   }
   if (args[0] === "import-recorded-actions" && args.length >= 4) {
     const capture = readRecordedCapture(args.slice(1));
