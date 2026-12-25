@@ -197,6 +197,10 @@ try {
   assert.match(rerunReport, /Saved run_attempt coverage: before 2\/2 jobs; after 2\/2 jobs\./);
   assert.match(rerunReport, /"browser-smoke":\n  observed: failure -> success/);
   assert.doesNotMatch(rerunReport, /"core"/);
+  const timingPair=JSON.parse(cli("compare-recorded-timing",...recordRerun(1),"--",...recordRerun(2)));
+  assert.equal(timingPair.run_id,49532475089);
+  assert.ok(timingPair.jobs.every(row=>row.durationDeltaMs===null));
+  assert.equal(timingPair.jobs.find(row=>row.id==="core").same_provider_job_id,false);
 
   const realCore = JSON.parse(cli("compare-recorded-actions", "--trace", "core",
     ...recordRerun(1), "--", ...recordRerun(2)));
