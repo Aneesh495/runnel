@@ -142,6 +142,12 @@ try {
   const perf=JSON.parse(cli("performance-recorded-actions","64","release-manifest.json",...releaseCapture));
   assert.equal(perf.structural.makespanMs,86000);assert.equal(perf.evidence.timeline.observedSpanMs,89000);
   assert.equal(perf.observedSpanMinusModelMs,3000);
+  const performanceReceipt=cli("record-performance","64","release-manifest.json",...releaseCapture);
+  writeFileSync(join(stage,"derived-receipt.json"),performanceReceipt);
+  const checked=JSON.parse(cli("verify-performance","64","derived-receipt.json","release-manifest.json",...releaseCapture));
+  assert.equal(checked.verified,true);
+  writeFileSync(join(stage,"derived-receipt.json"),performanceReceipt+" ");
+  assert.equal(run(exe,[...prefix,"verify-performance","64","derived-receipt.json","release-manifest.json",...releaseCapture],stage,2).stdout,"");
   assert.match(cli("trace", "--text", "snapshot.json", "macos"), /"macos": observed failure/);
   const samples = join("node_modules", "runnel", "examples");
   const interrupted = join(samples, "interrupted.json");

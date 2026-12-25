@@ -88,13 +88,13 @@ function readManifest(file) {
       !value.page_sha256.every(isDigest)) {
     return {error: "invalid capture manifest"};
   }
-  return {value};
+  return {value, digest: sha256(record.bytes)};
 }
 
 function readRecordedCapture([manifestFile, ...captureFiles]) {
   const manifest = readManifest(manifestFile);
   if (manifest.error) return manifest;
-  return {...readCapture(captureFiles, manifest.value), manifest: manifest.value};
+  return {...readCapture(captureFiles, manifest.value), manifest: manifest.value, manifestDigest: manifest.digest};
 }
 
 const commandGroups = [
@@ -118,6 +118,8 @@ const commandGroups = [
   ]],
   ["Recorded GitHub Actions captures", [
     ["compare-recorded-timing", "BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...", "Compare digest-verified timing evidence for two attempts."],
+    ["record-performance", "LIMIT MANIFEST MAP PAGE...", "Emit a deterministic receipt for a derived performance report."],
+    ["verify-performance", "LIMIT RECEIPT MANIFEST MAP PAGE...", "Recompute the native report from explicit inputs and verify exact receipt bytes."],
     ["performance-recorded-actions", "LIMIT MANIFEST MAP PAGE...", "Compare recorded timing with eligible structural duration evidence and bounded hypothetical savings."],
     ["timeline-recorded-actions", "MANIFEST MAP PAGE...", "Replay digest-verified provider timing evidence and structural anomalies."],
     ["import-recorded-actions", "MANIFEST MAP PAGE...", "Verify capture digests and output a snapshot."],
@@ -205,6 +207,28 @@ function main(args) {
       before.manifest.attempt,after.manifest.attempt);
     if (report.TAG==="Error") return fail(report._0,true);
     return print({TAG:"Ok",_0:{...report._0,before_manifest:before.manifest,after_manifest:after.manifest}});
+  }
+  if (command === "record-performance" || command === "verify-performance") {
+    const verify = command === "verify-performance";
+    if (args.length < (verify ? 6 : 5) || args.slice(1).some(arg=>arg.startsWith("-"))) return usage(command);
+    const limit=numberFromArgument(args[1]);
+    if (!positiveInteger(limit) || limit > 64) return fail("candidate limit must be 1 to 64",true);
+    const capture=readRecordedCapture(args.slice(verify ? 3 : 2));
+    if (capture.error) return fail(capture.error,true);
+    const result=actions.recordedPerformance(capture.map,capture.pages,capture.manifest.attempt,limit);
+    if (result.TAG==="Error") return fail(result._0,true);
+    // ReScript owns all analytical fields. The host only serializes and binds
+    // immutable bytes; receipts never supply file paths for subsequent reads.
+    const receipt=Buffer.from(JSON.stringify({
+      version:1, kind:"runnel-performance-receipt", candidate_limit:limit,
+      source_manifest_sha256:capture.manifestDigest,
+      report:{...result._0,source_manifest:capture.manifest}
+    },null,2)+"\n","utf8");
+    if (!verify) { process.stdout.write(receipt); return 0; }
+    const supplied=readSnapshot(args[2]);
+    if (supplied.error) return fail("performance receipt: "+supplied.error,true);
+    if (!receipt.equals(supplied.bytes)) return fail("performance receipt does not match explicit inputs and derived report",true);
+    return print({TAG:"Ok",_0:{version:1,verified:true,receipt_sha256:sha256(receipt)}});
   }
   if (command === "performance-recorded-actions") {
     if (args.length < 5 || args.slice(1).some(arg=>arg.startsWith("-"))) return usage(command);

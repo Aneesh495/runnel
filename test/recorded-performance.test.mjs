@@ -49,3 +49,39 @@ test("real captured Loadline release dependency and timestamp evidence",async()=
  assert.deepEqual(p.rankedImpact.candidates.map(x=>[x.id,x.potentialStructuralSavingsMs]),[["verify-linux",74000],["publish",12000]]);
  assert.equal(p.evidence.timeline.jobs[1].gapAfterPrerequisitesMs,3000);
 });
+
+test("derived receipt binds exact capture manifest bytes, settings and report",async()=>{
+ const {mkdtempSync,writeFileSync,readFileSync,rmSync}=await import("node:fs");
+ const {tmpdir}=await import("node:os");
+ const {join,resolve}=await import("node:path");
+ const {spawnSync}=await import("node:child_process");
+ const {createHash}=await import("node:crypto");
+ const dir=mkdtempSync(join(tmpdir(),"runnel-performance-receipt-"));
+ try{
+   const cli=resolve("bin/runnel.mjs"),fixture=resolve("examples/actions/loadline-release");
+   const files=[join(fixture,"map.json"),join(fixture,"jobs.json")];
+   const run=(...args)=>spawnSync(process.execPath,[cli,...args],{cwd:dir,encoding:"utf8"});
+   const base=run("record-actions","51784095352","1",...files);
+   assert.equal(base.status,0,base.stderr);
+   writeFileSync(join(dir,"manifest.json"),base.stdout);
+   const args=["64","manifest.json",...files];
+   const a=run("record-performance",...args);assert.equal(a.status,0,a.stderr);
+   assert.equal(a.stdout,run("record-performance",...args).stdout);
+   const parsed=JSON.parse(a.stdout);
+   assert.equal(parsed.report.structural.makespanMs,86000);
+   assert.equal(parsed.source_manifest_sha256,createHash("sha256").update(base.stdout).digest("hex"));
+   writeFileSync(join(dir,"receipt.json"),a.stdout);
+   const verify=()=>run("verify-performance","64","receipt.json","manifest.json",...files);
+   const ok=verify();assert.equal(ok.status,0,ok.stderr);
+   assert.deepEqual(JSON.parse(ok.stdout),{version:1,verified:true,receipt_sha256:createHash("sha256").update(a.stdout).digest("hex")});
+   assert.equal(run("verify-performance","1","receipt.json","manifest.json",...files).status,2);
+   writeFileSync(join(dir,"manifest.json"),JSON.stringify(JSON.parse(base.stdout)));
+   assert.equal(verify().status,2);
+   writeFileSync(join(dir,"manifest.json"),base.stdout);
+   parsed.report.structural.makespanMs=1;
+   parsed.path="/not/an/input";
+   writeFileSync(join(dir,"receipt.json"),JSON.stringify(parsed));
+   const tamper=verify();assert.equal(tamper.status,2);assert.match(tamper.stderr,/does not match/);assert.equal(tamper.stdout,"");
+   assert.equal(readFileSync(join(dir,"manifest.json"),"utf8"),base.stdout);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
