@@ -34,3 +34,29 @@ test("independent small path enumeration validates ranked counterfactual values"
    assert.deepEqual(got._0.candidates.map(x=>[x.id,x.potentialStructuralSavingsMs]),expected);
  }
 });
+
+test("rank 64 counterfactuals in a 100-stage 1000-job graph against the stage oracle",()=>{
+ const jobs=[],weights={};let prev=[];
+ for(let stage=0;stage<100;stage++){
+  const ids=Array.from({length:10},(_,i)=>"s"+String(stage).padStart(3,"0")+"-job"+i);
+  ids.forEach((id,i)=>{jobs.push(j(id,prev));weights[id]=i===9?20+stage:10+stage;});
+  prev=ids;
+ }
+ const expected=Array.from({length:64},(_,i)=>"s"+String(99-i).padStart(3,"0")+"-job9");
+ const result=timingImpact(s(jobs),d(weights),64);
+ assert.equal(result.TAG,"Ok",result._0);
+ const report=result._0;
+ assert.equal(report.baselineMakespanMs,6950);
+ assert.equal(report.evaluatedJobs,64);
+ assert.equal(report.eligibleCriticalJobs,100);
+ assert.equal(report.omittedJobs,36);
+ assert.deepEqual(report.candidates.map(x=>x.id),expected);
+ for(const item of report.candidates){
+  assert.equal(item.potentialStructuralSavingsMs,10);
+  assert.equal(item.counterfactualCriticalPath.length,100);
+  assert.equal(item.counterfactualCriticalPath.filter(id=>!id.endsWith("job9")).length,1);
+  assert.equal(item.counterfactualCriticalPath.find(id=>!id.endsWith("job9")),item.id.replace(/9$/,"0"));
+  assert.equal(item.counterfactualCriticalPath.reduce((total,id)=>total+weights[id],0),6940);
+ }
+ assert.deepEqual(timingImpact(s([...jobs].reverse()),d(Object.fromEntries(Object.entries(weights).reverse())),64),result);
+});

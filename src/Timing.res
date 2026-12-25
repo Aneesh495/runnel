@@ -12,10 +12,11 @@ type row = {
 type analysis = {makespan: float, criticalPath: array<string>, rows: array<row>}
 type forward = {duration: float, start: float, finish: float, parent: option<string>}
 
-let analyze = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>): analysis => {
+// The forward witness is sufficient for scenario ranking; slack needs a separate
+// backward pass. An optional override avoids copying the whole duration map.
+let forwardModel = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>, override: option<(string, float)>) => {
   let ordered = Graph.order(graph)
   let forward = Belt.MutableMap.String.make()
-  let latest = Belt.MutableMap.String.make()
   let makespan = ref(0.0)
   let terminal = ref(None)
   ordered->Array.forEach(id => {
@@ -29,7 +30,10 @@ let analyze = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>): anal
         parent.contents = Some(dep)
       }
     })
-    let duration = durations->Belt.MutableMap.String.getExn(id)
+    let duration = switch override {
+    | Some((key, replacement)) if key == id => replacement
+    | _ => durations->Belt.MutableMap.String.getExn(id)
+    }
     let finish = start.contents +. duration
     forward->Belt.MutableMap.String.set(id, {duration, start: start.contents, finish, parent: parent.contents})
     let children = Graph.dependents(graph, id)->Belt.Option.getExn
@@ -40,16 +44,6 @@ let analyze = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>): anal
       }
     }
   })
-  ordered->Belt.Array.reverse->Array.forEach(id => {
-    let children = Graph.dependents(graph, id)->Belt.Option.getExn
-    let finish = ref(makespan.contents)
-    children->Array.forEach(child => {
-      let childStart = latest->Belt.MutableMap.String.getExn(child)
-      if childStart < finish.contents { finish.contents = childStart }
-    })
-    let info: forward = forward->Belt.MutableMap.String.getExn(id)
-    latest->Belt.MutableMap.String.set(id, finish.contents -. info.duration)
-  })
   let path = []
   let cursor = ref(terminal.contents)
   while cursor.contents != None {
@@ -58,11 +52,33 @@ let analyze = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>): anal
     let info: forward = forward->Belt.MutableMap.String.getExn(id)
     cursor.contents = info.parent
   }
+  (makespan.contents, path->Belt.Array.reverse, forward)
+}
+
+let counterfactual = (graph, durations, id, replacement) => {
+  let (makespan, criticalPath, _) = forwardModel(graph, durations, Some((id, replacement)))
+  (makespan, criticalPath)
+}
+
+let analyze = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>): analysis => {
+  let ordered = Graph.order(graph)
+  let (makespan, criticalPath, forward) = forwardModel(graph, durations, None)
+  let latest = Belt.MutableMap.String.make()
+  ordered->Belt.Array.reverse->Array.forEach(id => {
+    let children = Graph.dependents(graph, id)->Belt.Option.getExn
+    let finish = ref(makespan)
+    children->Array.forEach(child => {
+      let childStart = latest->Belt.MutableMap.String.getExn(child)
+      if childStart < finish.contents { finish.contents = childStart }
+    })
+    let info: forward = forward->Belt.MutableMap.String.getExn(id)
+    latest->Belt.MutableMap.String.set(id, finish.contents -. info.duration)
+  })
   let rows = ordered->Array.map(id => {
     let info: forward = forward->Belt.MutableMap.String.getExn(id)
     let latestStart = latest->Belt.MutableMap.String.getExn(id)
     {id, duration: info.duration, earliestStart: info.start, earliestFinish: info.finish,
       latestStart, latestFinish: latestStart +. info.duration, slack: latestStart -. info.start}
   })
-  {makespan: makespan.contents, criticalPath: path->Belt.Array.reverse, rows}
+  {makespan, criticalPath, rows}
 }
