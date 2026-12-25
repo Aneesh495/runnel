@@ -130,6 +130,9 @@ try {
   const timeline=JSON.parse(cli("timeline","snapshot.json","timestamps.json"));
   assert.equal(timeline.peakConcurrentObserved,2);
   assert.equal(timeline.observedSpanMs,10);
+  const savedTimeline=JSON.parse(cli("timeline-recorded-actions","manifest.json",...inputs));
+  assert.equal(savedTimeline.timeline.pairedIntervals,0);
+  assert.equal(savedTimeline.source_manifest.run_id,750002);
   assert.match(cli("trace", "--text", "snapshot.json", "macos"), /"macos": observed failure/);
   const samples = join("node_modules", "runnel", "examples");
   const interrupted = join(samples, "interrupted.json");

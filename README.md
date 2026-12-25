@@ -191,3 +191,13 @@ is missing. No inference of gate permission or causal queue delay is made.
 Peak overlap and span describe only fully observed intervals, using half-open
 intervals (zero-length intervals do not contribute occupancy); they are
 not whole-workflow concurrency or wall-clock estimates.
+
+`runnel timeline-recorded-actions MANIFEST MAP PAGE...` replays saved Actions
+job pages through the existing SHA-256 capture verification. The native
+decoder maps numeric provider job IDs to reviewed logical IDs and accepts
+only canonical UTC timestamps with seconds or exactly three fractional
+digits. Conflicting repeated job timestamps, impossible dates or inconsistent
+run/attempt metadata fail closed. The report includes the saved timestamps
+and attempt tag per mapped job, the explicit source manifest, and the same
+native recorded-timeline report. This verifies source bytes and internal
+consistency, not authenticity or that an attempt actually ran again.
