@@ -210,3 +210,10 @@ start/completion pairs; provider identity equality and raw attempt tags are
 preserved independently. An unchanged provider row is not evidence of
 another execution, and different observed coverage makes aggregate elapsed
 times descriptive rather than a measured speedup.
+
+The independent scale acceptance covers a 100-stage, ten-way parallel graph
+(1,000 jobs and 9,900 structural edges) and a 10,000-job maximal chain with
+an exact 10^13 millisecond modeled span. It compares the critical witness,
+slack, recorded overlap, and independent reduction result with analytical
+expectations, including reversed input order. These are synthetic structural
+controls, not a claim about production CI throughput.
