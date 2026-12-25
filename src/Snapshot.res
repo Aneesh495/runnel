@@ -759,3 +759,86 @@ let timingSavings = (snapshot, durations, alternatives) => decodeGraph(snapshot)
     }
   )
 )
+
+let decodeTimestamp = (row, key, path) =>
+  switch Dict.get(row, key) {
+  | Some(value) if JSON.stringify(value) == "null" => Ok(None)
+  | Some(value) =>
+    switch JSON.Decode.float(value) {
+    | Some(ms) if timingSafeInteger(ms) && ms >= 0.0 && ms <= 1000000000000000.0 => Ok(Some(ms))
+    | _ => Error(path ++ "." ++ key ++ ": expected null or nonnegative integer ms <= 10^15")
+    }
+  | None => Error(path ++ "." ++ key ++ ": missing field")
+  }
+
+let decodeStamp = (value, index): result<(string, Timeline.stamp), string> => {
+  let path = indexedPath("timeline.jobs", index)
+  switch strictObject(value, path, ["id", "startedMs", "completedMs"]) {
+  | Error(message) => Error(message)
+  | Ok(row) =>
+    switch (field(row, "id", JSON.Decode.string), decodeTimestamp(row, "startedMs", path),
+      decodeTimestamp(row, "completedMs", path)) {
+    | (Some(id), Ok(started), Ok(completed)) if id != "" =>
+      switch (started, completed) {
+      | (Some(start), Some(finish)) if finish < start => Error(path ++ ": completion precedes start")
+      | _ => Ok((id, {started, completed}))
+      }
+    | (_, Error(message), _) | (_, _, Error(message)) => Error(message)
+    | _ => Error(path ++ ".id: expected a nonempty job ID")
+    }
+  }
+}
+
+let recordedTimeline = (snapshot, timing) => decodeGraph(snapshot)->Result.flatMap(graph => {
+  let ordered = Graph.order(graph)
+  if ordered->Array.length > 10000 {
+    Error("timeline: graph exceeds 10000 jobs")
+  } else {
+    switch strictObject(timing, "timeline", ["version", "jobs"]) {
+    | Error(message) => Error(message)
+    | Ok(root) =>
+      switch (field(root, "version", JSON.Decode.float), field(root, "jobs", JSON.Decode.array)) {
+      | (Some(version), Some(rows)) if version == 1.0 && rows->Array.length <= 10000 =>
+        rows->mapIndexed(decodeStamp)->Result.flatMap(entries => {
+          let stamps = Belt.MutableMap.String.make()
+          let problem = ref(None)
+          entries->Array.forEach(((id, stamp)) => {
+            if problem.contents == None {
+              if Graph.job(graph, id) == None {
+                problem.contents = Some("timeline: unknown job " ++ quote(id))
+              } else if stamps->Belt.MutableMap.String.has(id) {
+                problem.contents = Some("timeline: duplicate job " ++ quote(id))
+              } else {
+                stamps->Belt.MutableMap.String.set(id, stamp)
+              }
+            }
+          })
+          switch problem.contents {
+          | Some(message) => Error(message)
+          | None =>
+            let report = Timeline.analyze(graph, stamps)
+            let number = value => value->Option.mapOr(JSON.Encode.null, JSON.Encode.float)
+            let missing = ordered->Array.filter(id => !(stamps->Belt.MutableMap.String.has(id)))
+            Ok(obj([
+              ("version", JSON.Encode.int(1)), ("model", str("recorded-timing-evidence")),
+              ("missingRows", JSON.Encode.stringArray(missing)),
+              ("pairedIntervals", JSON.Encode.int(report.pairedIntervals)),
+              ("peakConcurrentObserved", JSON.Encode.int(report.peakConcurrent)),
+              ("observedSpanMs", number(report.observedSpan)),
+              ("jobs", JSON.Encode.array(report.rows->Array.map((row: Timeline.row) => obj([
+                ("id", str(row.id)), ("observation", str(observationName(row.observation))),
+                ("startedMs", number(row.started)), ("completedMs", number(row.completed)),
+                ("durationMs", number(row.duration)),
+                ("prerequisitesCompletedMs", number(row.prerequisitesCompleted)),
+                ("gapAfterPrerequisitesMs", number(row.gapAfterPrerequisites)),
+                ("missingPrerequisiteCompletions", JSON.Encode.stringArray(row.missingPrerequisites)),
+                ("earlyAgainstKnownPrerequisites", JSON.Encode.stringArray(row.earlyAgainstKnown)),
+              ])))),
+            ]))
+          }
+        })
+      | _ => Error("timeline: expected version 1 and at most 10000 jobs")
+      }
+    }
+  }
+})

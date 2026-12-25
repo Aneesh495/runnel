@@ -2,7 +2,7 @@
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import * as actions from "../src/ActionsImport.res.mjs";
-import {bottlenecks, bottlenecksText, compare, compareText, criticalPath, downstream, downstreamText, explain, explainText, trace, traceText, timingSavings} from "../src/Snapshot.res.mjs";
+import {bottlenecks, bottlenecksText, compare, compareText, criticalPath, downstream, downstreamText, explain, explainText, trace, traceText, timingSavings, recordedTimeline} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
 // from job IDs before writing into a terminal. Only report row breaks survive.
@@ -103,6 +103,7 @@ const commandGroups = [
     ["trace", "[--text] SNAPSHOT.json JOB_ID", "Follow one job upstream to recorded failures and unfinished prerequisites."],
     ["downstream", "[--text] SNAPSHOT.json JOB_ID", "Show downstream paths, with recorded outcomes and direct gates kept separate."],
     ["bottlenecks", "[--json] SNAPSHOT.json", "Rank direct prerequisites by the number of jobs they affect."],
+    ["timeline", "SNAPSHOT.json TIMESTAMPS.json", "Reconstruct explicitly recorded timing evidence and overlap."],
     ["timing-savings", "SNAPSHOT.json DURATIONS.json ALTERNATIVES.json", "Compare independent structural duration reductions."],
     ["critical-path", "SNAPSHOT.json DURATIONS.json", "Model structural critical path from explicit durations, not recorded scheduling."],
     ["compare", "[--text] BEFORE.json AFTER.json", "Show changed observations and gates between snapshots."],
@@ -334,6 +335,14 @@ function main(args) {
     const [snapshot, durations, alternatives] = args.slice(1).map(file => readSnapshot(file));
     for (const input of [snapshot, durations, alternatives]) if (input.error) return fail(input.error, true);
     return print(timingSavings(snapshot.value, durations.value, alternatives.value));
+  }
+  if (command === "timeline") {
+    if (args.length !== 3 || args.slice(1).some(file => file.startsWith("-"))) return usage(command);
+    const snapshot = readSnapshot(args[1]);
+    if (snapshot.error) return fail(snapshot.error, true);
+    const timestamps = readSnapshot(args[2]);
+    if (timestamps.error) return fail(timestamps.error, true);
+    return print(recordedTimeline(snapshot.value, timestamps.value));
   }
   if (command === "critical-path") {
     if (args.length !== 3 || args.slice(1).some(file => file.startsWith("-"))) return usage(command);
