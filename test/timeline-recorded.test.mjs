@@ -94,3 +94,25 @@ test("cross-attempt CLI verifies both manifests before comparing",()=>{
   const tampered=run(...args);assert.equal(tampered.status,2);assert.match(tampered.stderr,/after: digest mismatch/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("actual Linebound failed-job rerun distinguishes identical clocks from changed identity",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const {compareRecordedTiming}=await import("../src/ActionsImport.res.mjs");
+ const read=n=>JSON.parse(readFileSync("examples/actions/failed-jobs-rerun/"+n,"utf8"));
+ const result=compareRecordedTiming(read("map-1.json"),[read("timed-jobs-1.json")],
+                                    read("map-2.json"),[read("timed-jobs-2.json")],1,2);
+ assert.equal(result.TAG,"Ok",result._0);
+ const by=Object.fromEntries(result._0.jobs.map(x=>[x.id,x]));
+ assert.equal(by.core.same_provider_job_id,false);
+ assert.equal(by.core.intervalEvidence,"same-recorded-interval");
+ assert.equal(by.core.startedDeltaMs,0);assert.equal(by.core.completedDeltaMs,0);
+ assert.equal(by["browser-smoke"].intervalEvidence,"different-recorded-interval");
+ assert.equal(by["browser-smoke"].startedDeltaMs,80000);
+ assert.equal(by["browser-smoke"].completedDeltaMs,74000);
+ assert.equal(by["browser-smoke"].durationDeltaMs,-6000);
+ // Canonical alternate millisecond spelling does not manufacture a change.
+ const revised=read("timed-jobs-2.json");revised.jobs[1].started_at=revised.jobs[1].started_at.replace("Z",".000Z");
+ const same=compareRecordedTiming(read("map-1.json"),[read("timed-jobs-1.json")],read("map-2.json"),[revised],1,2);
+ assert.equal(same.TAG,"Ok",same._0);
+ assert.equal(same._0.jobs.find(x=>x.id==="core").intervalEvidence,"same-recorded-interval");
+});
