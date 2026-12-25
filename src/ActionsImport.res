@@ -467,3 +467,65 @@ let recordedTimeline = (mapping, pages, declaredAttempt) =>
     | InvalidCapture(message) => Error(message)
     }
   })
+
+// Compare the saved rows, not newly inferred execution. Numeric provider ID
+// equality is evidence of identity only, not evidence of another execution.
+let compareRecordedTiming = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) => {
+  if !(safeInteger(beforeAttempt) && safeInteger(afterAttempt) && beforeAttempt > 0.0 && afterAttempt > beforeAttempt) {
+    Error("timing comparison requires ordered positive declared attempts")
+  } else {
+    compareAttempts(beforeMap, beforePages, afterMap, afterPages, Some(beforeAttempt), Some(afterAttempt), NoRows,
+      (before, after) => Snapshot.compare(before.snapshot, after.snapshot)->Result.flatMap(_ =>
+        recordedTimeline(beforeMap, beforePages, Some(beforeAttempt))->Result.flatMap(left =>
+          recordedTimeline(afterMap, afterPages, Some(afterAttempt))->Result.map(right => {
+            let beforeReport = decodeObject(left, "before timing")
+            let afterReport = decodeObject(right, "after timing")
+            let keyed = value => {
+              let map = Belt.MutableMap.String.make()
+              array(pick(value, "saved_rows", "timing"), "timing.saved_rows")->Array.forEach(row => {
+                let fields = decodeObject(row, "timing.saved_rows")
+                let id = string(pick(fields, "id", "timing.saved_rows"), "timing.saved_rows.id")
+                map->Belt.MutableMap.String.set(id, (row, fields))
+              })
+              map
+            }
+            let durations = value => {
+              let timeline = decodeObject(pick(value, "timeline", "timing"), "timing.timeline")
+              let map = Belt.MutableMap.String.make()
+              array(pick(timeline, "jobs", "timing.timeline"), "timing.timeline.jobs")->Array.forEach(row => {
+                let fields = decodeObject(row, "timing.timeline.jobs")
+                let id = string(pick(fields, "id", "timing.timeline.jobs"), "timing.timeline.jobs.id")
+                map->Belt.MutableMap.String.set(id, pick(fields, "durationMs", "timing.timeline.jobs")->JSON.Decode.float)
+              })
+              map
+            }
+            let leftRows = keyed(beforeReport)
+            let rightRows = keyed(afterReport)
+            let leftDuration = durations(beforeReport)
+            let rightDuration = durations(afterReport)
+            let comparisons = leftRows->Belt.MutableMap.String.toArray->Array.map(((id, (a, av))) => {
+              let (b, bv) = rightRows->Belt.MutableMap.String.getExn(id)
+              let sameProvider = pick(av, "provider_job_id", "row") == pick(bv, "provider_job_id", "row")
+              let oldMs = leftDuration->Belt.MutableMap.String.getExn(id)
+              let newMs = rightDuration->Belt.MutableMap.String.getExn(id)
+              let delta = switch (oldMs, newMs) {
+              | (Some(x), Some(y)) => JSON.Encode.float(y -. x)
+              | _ => JSON.Encode.null
+              }
+              obj([
+                ("id", encoded(id)), ("same_provider_job_id", JSON.Encode.bool(sameProvider)),
+                ("before", a), ("after", b),
+                ("beforeDurationMs", oldMs->Option.mapOr(JSON.Encode.null, JSON.Encode.float)),
+                ("afterDurationMs", newMs->Option.mapOr(JSON.Encode.null, JSON.Encode.float)),
+                ("durationDeltaMs", delta),
+              ])
+            })
+            obj([("version", JSON.Encode.int(1)), ("run_id", JSON.Encode.float(before.runId)),
+              ("beforeAttempt", JSON.Encode.float(beforeAttempt)), ("afterAttempt", JSON.Encode.float(afterAttempt)),
+              ("before", left), ("after", right), ("jobs", JSON.Encode.array(comparisons))])
+          })
+        )
+      )
+    )
+  }
+}

@@ -116,6 +116,7 @@ const commandGroups = [
     ["record-actions", "RUN_ID ATTEMPT MAP PAGE...", "Validate a capture and print a digest manifest without altering the inputs."],
   ]],
   ["Recorded GitHub Actions captures", [
+    ["compare-recorded-timing", "BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...", "Compare digest-verified timing evidence for two attempts."],
     ["timeline-recorded-actions", "MANIFEST MAP PAGE...", "Replay digest-verified provider timing evidence and structural anomalies."],
     ["import-recorded-actions", "MANIFEST MAP PAGE...", "Verify capture digests and output a snapshot."],
     ["explain-recorded-actions", "[--text] MANIFEST MAP PAGE...", "Verify the capture and show every job’s observation and gate."],
@@ -189,6 +190,19 @@ function main(args) {
       mapping_sha256: capture.mappingDigest, page_sha256: capture.pageDigests,
     }, null, 2) + "\n");
     return 0;
+  }
+  if (command === "compare-recorded-timing") {
+    const separators = args.map((value,index)=>value==="--"?index:-1).filter(index=>index>=0);
+    if (separators.length!==1) return usage(command);
+    const split=separators[0], beforeFiles=args.slice(1,split), afterFiles=args.slice(split+1);
+    if (beforeFiles.length<3 || afterFiles.length<3) return usage(command);
+    const before=readRecordedCapture(beforeFiles), after=readRecordedCapture(afterFiles);
+    if (before.error) return fail("before: "+before.error,true);
+    if (after.error) return fail("after: "+after.error,true);
+    const report=actions.compareRecordedTiming(before.map,before.pages,after.map,after.pages,
+      before.manifest.attempt,after.manifest.attempt);
+    if (report.TAG==="Error") return fail(report._0,true);
+    return print({TAG:"Ok",_0:{...report._0,before_manifest:before.manifest,after_manifest:after.manifest}});
   }
   if (command === "timeline-recorded-actions") {
     if (args.length < 4 || args.slice(1).some(arg => arg.startsWith("-"))) return usage(command);

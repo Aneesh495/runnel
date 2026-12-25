@@ -30,3 +30,6 @@ let project: (float, float, array<JSON.t>) => result<JSON.t, string>
 
 /** Decode canonical UTC timestamps only after validating the exact mapped saved capture. */
 let recordedTimeline: (JSON.t, array<JSON.t>, option<float>) => result<JSON.t, string>
+
+/** Compare timing evidence across ordered attempts with equal logical topology. */
+let compareRecordedTiming: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, float, float) => result<JSON.t, string>

@@ -55,3 +55,42 @@ test("recorded CLI verifies digests before replaying timing",()=>{
   assert.equal(tamper.status,2);assert.match(tamper.stderr,/digest mismatch/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("cross-attempt timings retain provider identity, missing deltas and actual attempt tags",async()=>{
+ const {compareRecordedTiming}=await import("../src/ActionsImport.res.mjs");
+ const laterMap={...mapping,jobs:mapping.jobs.map(x=>x.id==="b"?{...x,job_id:202}:x)};
+ const later=jobs.map(x=>({...x,run_attempt:3}));
+ later[0]={...later[0],completed_at:"2026-01-01T00:00:08Z"};
+ later[1]={...later[1],id:202,started_at:"2026-01-01T00:00:09Z",completed_at:"2026-01-01T00:00:13Z"};
+ const result=compareRecordedTiming(mapping,[page(jobs)],laterMap,[page(later)],2,3);
+ assert.equal(result.TAG,"Ok",result._0);const r=result._0, by=Object.fromEntries(r.jobs.map(x=>[x.id,x]));
+ assert.equal(by.a.same_provider_job_id,true);assert.equal(by.a.durationDeltaMs,-2000);
+ assert.equal(by.b.same_provider_job_id,false);assert.equal(by.b.durationDeltaMs,1250);
+ assert.equal(by.b.before.provider_job_id,102);assert.equal(by.b.after.provider_job_id,202);
+ assert.equal(by.c.durationDeltaMs,null);
+ assert.equal(compareRecordedTiming(mapping,[page(jobs)],laterMap,[page(later)],3,2).TAG,"Error");
+ const different={...laterMap,jobs:laterMap.jobs.map(j=>j.id==="b"?{...j,needs:[]}:j)};
+ assert.equal(compareRecordedTiming(mapping,[page(jobs)],different,[page(later)],2,3).TAG,"Error");
+});
+
+
+test("cross-attempt CLI verifies both manifests before comparing",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"runnel-timing-compare-"));
+ try{
+  const cli=join(process.cwd(),"bin/runnel.mjs");
+  const run=(...args)=>spawnSync(process.execPath,[cli,...args],{cwd:dir,encoding:"utf8"});
+  writeFileSync(join(dir,"map.json"),JSON.stringify(mapping));
+  writeFileSync(join(dir,"one.json"),JSON.stringify(page(jobs)));
+  writeFileSync(join(dir,"two.json"),JSON.stringify(page(jobs.map(x=>({...x,run_attempt:3})))));
+  for(const [n,attempt] of [["one","2"],["two","3"]]){
+   const rec=run("record-actions","10",attempt,"map.json",n+".json");
+   assert.equal(rec.status,0,rec.stderr);writeFileSync(join(dir,n+"-manifest.json"),rec.stdout);
+  }
+  const args=["compare-recorded-timing","one-manifest.json","map.json","one.json","--","two-manifest.json","map.json","two.json"];
+  const out=run(...args);assert.equal(out.status,0,out.stderr);
+  const report=JSON.parse(out.stdout);assert.equal(report.before_manifest.attempt,2);
+  assert.equal(report.after_manifest.attempt,3);assert.equal(report.jobs[0].durationDeltaMs,0);
+  writeFileSync(join(dir,"two.json"),JSON.stringify(page(jobs)));
+  const tampered=run(...args);assert.equal(tampered.status,2);assert.match(tampered.stderr,/after: digest mismatch/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

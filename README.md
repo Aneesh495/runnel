@@ -201,3 +201,12 @@ run/attempt metadata fail closed. The report includes the saved timestamps
 and attempt tag per mapped job, the explicit source manifest, and the same
 native recorded-timeline report. This verifies source bytes and internal
 consistency, not authenticity or that an attempt actually ran again.
+
+`runnel compare-recorded-timing BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... --
+AFTER_MANIFEST AFTER_MAP AFTER_PAGE...` compares two strictly ordered declared
+attempts of one run with equal logical graph topology. Both source manifests
+are independently byte-verified. Per-job duration deltas require both actual
+start/completion pairs; provider identity equality and raw attempt tags are
+preserved independently. An unchanged provider row is not evidence of
+another execution, and different observed coverage makes aggregate elapsed
+times descriptive rather than a measured speedup.
