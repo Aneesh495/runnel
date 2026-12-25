@@ -561,3 +561,15 @@ queued; tracing it names the macOS result in the modeled gate. Substitute
 now ready, but its recorded observation did not change. This suggests
 which recorded prerequisite to inspect next. It does not tell us why the
 scheduler left either job queued or whether it started later.
+
+For the same independently reviewed Linebound run, the attempt-specific
+API was read again on 2026-12-25. The minimal `timed-jobs-1.json` and
+`timed-jobs-2.json` fixtures retain those actual UTC clock values separately
+from the historical clock-omitted fixtures. Record each with its matching
+map, then compare using `compare-recorded-timing`. The core job has a
+different provider ID and a new attempt tag but identical 9-second recorded
+intervals. Browser-smoke moves from 15 seconds to 9 seconds with an
+80-second start offset and 74-second finish offset. The new interval-evidence
+classification explicitly describes same, different, or incomplete clock
+evidence; it never asserts a new execution occurred. Equivalent UTC timestamp
+spellings with or without .000 milliseconds compare as the same instant.

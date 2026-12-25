@@ -573,8 +573,25 @@ let compareRecordedTiming = (beforeMap, beforePages, afterMap, afterPages, befor
               | (Some(x), Some(y)) => JSON.Encode.float(y -. x)
               | _ => JSON.Encode.null
               }
+              let clock = (fields, key) =>
+                JSON.Decode.string(pick(fields, key, "saved timing row"))->Option.map(parseProviderDate)
+              let startA = clock(av, "started_at")
+              let startB = clock(bv, "started_at")
+              let endA = clock(av, "completed_at")
+              let endB = clock(bv, "completed_at")
+              let offset = (a, b) => switch (a,b) {
+              | (Some(x), Some(y)) => JSON.Encode.float(y -. x)
+              | _ => JSON.Encode.null
+              }
+              let interval = switch (startA,startB,endA,endB) {
+              | (Some(sa),Some(sb),Some(ea),Some(eb)) if sa == sb && ea == eb => "same-recorded-interval"
+              | (Some(_),Some(_),Some(_),Some(_)) => "different-recorded-interval"
+              | _ => "incomplete-interval-evidence"
+              }
               obj([
                 ("id", encoded(id)), ("same_provider_job_id", JSON.Encode.bool(sameProvider)),
+                ("intervalEvidence", encoded(interval)),
+                ("startedDeltaMs", offset(startA,startB)), ("completedDeltaMs", offset(endA,endB)),
                 ("before", a), ("after", b),
                 ("beforeDurationMs", oldMs->Option.mapOr(JSON.Encode.null, JSON.Encode.float)),
                 ("afterDurationMs", newMs->Option.mapOr(JSON.Encode.null, JSON.Encode.float)),

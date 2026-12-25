@@ -58,6 +58,8 @@ try {
     "examples/actions/failed-jobs-rerun/jobs-1.json",
     "examples/actions/failed-jobs-rerun/jobs-2.json",
     "examples/actions/failed-jobs-rerun/jobs-all.json",
+    "examples/actions/failed-jobs-rerun/timed-jobs-1.json",
+    "examples/actions/failed-jobs-rerun/timed-jobs-2.json",
     "examples/actions/failed-jobs-rerun/map-1.json",
     "examples/actions/failed-jobs-rerun/map-2.json",
     "examples/actions/grid-logic-release-skip/jobs.json",
@@ -216,6 +218,13 @@ try {
   assert.equal(timingPair.run_id,49532475089);
   assert.ok(timingPair.jobs.every(row=>row.durationDeltaMs===null));
   assert.equal(timingPair.jobs.find(row=>row.id==="core").same_provider_job_id,false);
+  const timedInputs=attempt=>["node_modules/runnel/examples/actions/failed-jobs-rerun/map-"+attempt+".json",
+    "node_modules/runnel/examples/actions/failed-jobs-rerun/timed-jobs-"+attempt+".json"];
+  for(const attempt of [1,2])writeFileSync(join(stage,"timed-manifest-"+attempt+".json"),
+    cli("record-actions","49532475089",String(attempt),...timedInputs(attempt)));
+  const timedPair=JSON.parse(cli("compare-recorded-timing","timed-manifest-1.json",...timedInputs(1),"--","timed-manifest-2.json",...timedInputs(2)));
+  assert.equal(timedPair.jobs.find(row=>row.id==="core").intervalEvidence,"same-recorded-interval");
+  assert.equal(timedPair.jobs.find(row=>row.id==="browser-smoke").durationDeltaMs,-6000);
 
   const realCore = JSON.parse(cli("compare-recorded-actions", "--trace", "core",
     ...recordRerun(1), "--", ...recordRerun(2)));
