@@ -176,3 +176,18 @@ set; equal parallel critical paths can make an apparently large local
 speedup yield zero global gain. These are counterfactual structural results,
 not evidence that the workflow can or should be changed, and not combined
 savings when multiple alternatives are shown.
+
+### Recorded timeline evidence
+
+`runnel timeline SNAPSHOT.json TIMESTAMPS.json` accepts version-one timestamp
+rows such as `{"version":1,"jobs":[{"id":"build","startedMs":100,"completedMs":250}]}`.
+Each value is a nonnegative integer millisecond timestamp or explicit null.
+Omitted jobs and missing clock values remain unknown. Completion-only and
+start-only rows preserve the observed fields without inventing duration.
+Structural prerequisite completion and any nonnegative gap after all such
+completions are reported separately from the recorded job state; a start
+before known predecessor completion is flagged even if another predecessor
+is missing. No inference of gate permission or causal queue delay is made.
+Peak overlap and span describe only fully observed intervals, using half-open
+intervals (zero-length intervals do not contribute occupancy); they are
+not whole-workflow concurrency or wall-clock estimates.

@@ -44,3 +44,6 @@ let criticalPath: (JSON.t, JSON.t) => result<JSON.t, string>
 
 /** Independent duration-reduction alternatives on one complete structural baseline. */
 let timingSavings: (JSON.t, JSON.t, JSON.t) => result<JSON.t, string>
+
+/** Reconstruct recorded interval evidence without inventing missing observations or timestamps. */
+let recordedTimeline: (JSON.t, JSON.t) => result<JSON.t, string>
