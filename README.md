@@ -217,3 +217,12 @@ an exact 10^13 millisecond modeled span. It compares the critical witness,
 slack, recorded overlap, and independent reduction result with analytical
 expectations, including reversed input order. These are synthetic structural
 controls, not a claim about production CI throughput.
+
+For a bounded prioritization experiment, use
+`runnel timing-impact SNAPSHOT.json DURATIONS.json LIMIT`. It screens at most
+64 positive-duration critical jobs (largest duration first, logical ID as a
+tie-break), then independently reduces each screened job to zero in the
+structural model. Results are ranked by hypothetical makespan savings, with
+explicit candidate coverage and omitted counts. Tied paths can make a
+long critical job's individual savings zero. This is neither an execution
+plan nor a ranking of jobs outside the evaluated subset.

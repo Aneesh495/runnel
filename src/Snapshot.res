@@ -760,6 +760,47 @@ let timingSavings = (snapshot, durations, alternatives) => decodeGraph(snapshot)
   )
 )
 
+// Screen positive-duration critical jobs, then rank independent zero-duration
+// counterfactuals. Bounded to 64 candidates; no claim about omitted candidates.
+let timingImpact = (snapshot, durations, limit) => decodeGraph(snapshot)->Result.flatMap(graph =>
+  decodeTiming(graph, durations)->Result.flatMap(((weights, missing)) =>
+    if limit < 1 || limit > 64 {
+      Error("timing impact: expected candidate limit 1 to 64")
+    } else if missing->Array.length > 0 {
+      Error("timing impact needs complete duration evidence")
+    } else {
+      let baseline = Timing.analyze(graph, weights)
+      let candidates = baseline.rows->Array.filter(row => row.Timing.slack == 0.0 && row.duration > 0.0)
+        ->Belt.SortArray.stableSortBy((left, right) =>
+          left.duration > right.duration ? -1 : left.duration < right.duration ? 1 :
+          left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+      let selected = candidates->Belt.Array.slice(~offset=0, ~len=min(limit, candidates->Array.length))
+      let outcomes = selected->Array.map(row => {
+        let candidate = Belt.MutableMap.String.make()
+        Graph.order(graph)->Array.forEach(key => candidate->Belt.MutableMap.String.set(
+          key, key == row.id ? 0.0 : weights->Belt.MutableMap.String.getExn(key)))
+        let result = Timing.analyze(graph, candidate)
+        (row, baseline.makespan -. result.makespan, result.criticalPath)
+      })->Belt.SortArray.stableSortBy(((a, x, _), (b, y, _)) =>
+        x > y ? -1 : x < y ? 1 :
+        a.duration > b.duration ? -1 : a.duration < b.duration ? 1 :
+        a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+      Ok(obj([
+        ("version", JSON.Encode.int(1)), ("model", str("independent-zero-duration-structural-counterfactuals")),
+        ("baselineMakespanMs", JSON.Encode.float(baseline.makespan)),
+        ("candidateLimit", JSON.Encode.int(limit)), ("eligibleCriticalJobs", JSON.Encode.int(candidates->Array.length)),
+        ("evaluatedJobs", JSON.Encode.int(selected->Array.length)),
+        ("omittedJobs", JSON.Encode.int(candidates->Array.length - selected->Array.length)),
+        ("candidates", JSON.Encode.array(outcomes->Array.map(((row, saving, path)) => obj([
+          ("id", str(row.id)), ("durationMs", JSON.Encode.float(row.duration)),
+          ("potentialStructuralSavingsMs", JSON.Encode.float(saving)),
+          ("counterfactualCriticalPath", JSON.Encode.stringArray(path)),
+        ])))),
+      ]))
+    }
+  )
+)
+
 let decodeTimestamp = (row, key, path) =>
   switch Dict.get(row, key) {
   | Some(value) if JSON.stringify(value) == "null" => Ok(None)

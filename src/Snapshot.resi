@@ -47,3 +47,6 @@ let timingSavings: (JSON.t, JSON.t, JSON.t) => result<JSON.t, string>
 
 /** Reconstruct recorded interval evidence without inventing missing observations or timestamps. */
 let recordedTimeline: (JSON.t, JSON.t) => result<JSON.t, string>
+
+/** Rank bounded independent zero-duration structural counterfactuals among positive-duration critical jobs. */
+let timingImpact: (JSON.t, JSON.t, int) => result<JSON.t, string>

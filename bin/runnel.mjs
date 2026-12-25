@@ -2,7 +2,7 @@
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import * as actions from "../src/ActionsImport.res.mjs";
-import {bottlenecks, bottlenecksText, compare, compareText, criticalPath, downstream, downstreamText, explain, explainText, trace, traceText, timingSavings, recordedTimeline} from "../src/Snapshot.res.mjs";
+import {bottlenecks, bottlenecksText, compare, compareText, criticalPath, downstream, downstreamText, explain, explainText, trace, traceText, timingSavings, timingImpact, recordedTimeline} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
 // from job IDs before writing into a terminal. Only report row breaks survive.
@@ -104,6 +104,7 @@ const commandGroups = [
     ["downstream", "[--text] SNAPSHOT.json JOB_ID", "Show downstream paths, with recorded outcomes and direct gates kept separate."],
     ["bottlenecks", "[--json] SNAPSHOT.json", "Rank direct prerequisites by the number of jobs they affect."],
     ["timeline", "SNAPSHOT.json TIMESTAMPS.json", "Reconstruct explicitly recorded timing evidence and overlap."],
+    ["timing-impact", "SNAPSHOT.json DURATIONS.json LIMIT", "Rank bounded hypothetical zero-duration structural savings."],
     ["timing-savings", "SNAPSHOT.json DURATIONS.json ALTERNATIVES.json", "Compare independent structural duration reductions."],
     ["critical-path", "SNAPSHOT.json DURATIONS.json", "Model structural critical path from explicit durations, not recorded scheduling."],
     ["compare", "[--text] BEFORE.json AFTER.json", "Show changed observations and gates between snapshots."],
@@ -352,6 +353,14 @@ function main(args) {
     if (after.error) return fail(`after: ${after.error}`, comparisonTextMode);
     const render = comparisonTextMode ? compareText : compare;
     return print(render(before.value, after.value), comparisonTextMode);
+  }
+  if (command === "timing-impact") {
+    if (args.length !== 4 || args.slice(1).some(file => file.startsWith("-"))) return usage(command);
+    const limit = numberFromArgument(args[3]);
+    if (!positiveInteger(limit) || limit > 64) return fail("candidate limit must be 1 to 64", true);
+    const [snapshot, durations] = args.slice(1,3).map(file => readSnapshot(file));
+    for (const input of [snapshot,durations]) if (input.error) return fail(input.error,true);
+    return print(timingImpact(snapshot.value,durations.value,limit));
   }
   if (command === "timing-savings") {
     if (args.length !== 4 || args.slice(1).some(file => file.startsWith("-"))) return usage(command);
