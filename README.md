@@ -249,3 +249,13 @@ between them. The structural makespan is 86 seconds and the observed paired
 span is 89 seconds. The fixture preserves recorded IDs, statuses, attempt
 and UTC timestamps, not unrelated provider fields; mapping is human-readable,
 not inferred from job names or a claim about arbitrary Actions conditions.
+
+Use `runnel record-performance LIMIT MANIFEST MAP PAGE...` to save a
+deterministic derived performance receipt. Use
+`runnel verify-performance LIMIT RECEIPT MANIFEST MAP PAGE...` to regenerate
+the same report in a relocated checkout or installed CLI and compare exact
+receipt bytes. It binds the original manifest bytes, capture digests,
+candidate limit and the full native analytical result. A source, setting,
+or result change invalidates the receipt; paths are always provided
+explicitly, never loaded from receipt fields. This provides offline integrity
+and reproducibility, not proof of provider authenticity or a digital signature.
