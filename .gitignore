@@ -1,3 +1,6 @@
 node_modules/
 lib/
 *.res.mjs
+
+__pycache__/
+*.pyc

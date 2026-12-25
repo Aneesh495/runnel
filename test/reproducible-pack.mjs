@@ -1,7 +1,7 @@
 import {gunzipSync} from "node:zlib";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
-import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync} from "node:fs";
+import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import {pathToFileURL} from "node:url";
@@ -70,7 +70,7 @@ function run(command, args, cwd, env = process.env) {
   return result.stdout;
 }
 
-function reproduciblePack(root) {
+export function reproduciblePack(root, output = null) {
   const npm = process.env.npm_execpath;
   if (!npm) throw new Error("launch with npm --silent run verify:pack");
   if (run("git", ["status", "--porcelain", "--untracked-files=normal"], root)) {
@@ -101,7 +101,14 @@ function reproduciblePack(root) {
     const a = build("first", "UTC");
     const b = build("second checkout", "Pacific/Honolulu");
     if (a.filename !== b.filename) throw new Error("independent archive names differ");
-    return {version: 1, commit, archive: a.filename, ...compareArchives(a.bytes, b.bytes)};
+    const result = {version: 1, commit, archive: a.filename, ...compareArchives(a.bytes, b.bytes)};
+    if (output !== null) {
+      mkdirSync(output, {recursive: false});
+      writeFileSync(join(output, result.archive), a.bytes, {flag: "wx"});
+      writeFileSync(join(output, "SHA256SUMS"), result.sha256 + "  " + result.archive + "\n", {flag: "wx"});
+      writeFileSync(join(output, "receipt.json"), JSON.stringify(result, null, 2) + "\n", {flag: "wx"});
+    }
+    return result;
   } finally {
     rmSync(scratch, {recursive: true, force: true});
   }
@@ -110,7 +117,13 @@ function reproduciblePack(root) {
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   try {
     const root = resolve(import.meta.dirname, "..");
-    console.log(JSON.stringify(reproduciblePack(root), null, 2));
+    const args = process.argv.slice(2);
+    if (args.length && (args.length !== 2 || args[0] !== "--output"))
+      throw new Error("expected no arguments or --output NEW_DIRECTORY");
+    const output = args.length ? resolve(args[1]) : null;
+    if (output !== null && (output === root || output.startsWith(root + "/")))
+      throw new Error("release output must be outside the source checkout");
+    console.log(JSON.stringify(reproduciblePack(root, output), null, 2));
   } catch (error) {
     console.error(`verify:pack: ${error.message}`);
     process.exitCode = 1;
