@@ -28,3 +28,13 @@ let observation: (t, string) => option<Gate.observation>
 
 /** Return detached, canonically ordered direct dependents, if the job is known. */
 let dependents: (t, string) => option<array<string>>
+
+
+type dependencyAlternative =
+  | DirectOnly
+  | Indirect(array<string>)
+  | BudgetExceeded
+
+/** Find a structural alternate dependency path without mutating the graph.
+    This does not establish equivalence of recorded gate outcomes. */
+let alternateDependency: (t, ~jobId: string, ~prerequisite: string, ~maxEdges: int) => result<dependencyAlternative, string>
