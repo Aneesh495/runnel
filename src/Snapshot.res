@@ -615,3 +615,82 @@ let compareImpactText = (before, after) =>
     lines->Array.push("Changes compare direct edge sets, not recorded job transitions or historical causes.")
     lines->Array.join("\n")
   })
+
+@val @scope("Number")
+external timingSafeInteger: float => bool = "isSafeInteger"
+
+let decodeDuration = (value, index): result<(string, float), string> => {
+  let path = indexedPath("durations.jobs", index)
+  switch strictObject(value, path, ["id", "durationMs"]) {
+  | Error(message) => Error(message)
+  | Ok(row) =>
+    switch (field(row, "id", JSON.Decode.string), field(row, "durationMs", JSON.Decode.float)) {
+    | (Some(id), Some(ms)) if id != "" && timingSafeInteger(ms) && ms >= 0.0 && ms <= 1000000000.0 =>
+      Ok((id, ms))
+    | _ => Error(path ++ ": expected nonempty id and integer durationMs from 0 to 1000000000")
+    }
+  }
+}
+
+let decodeTiming = (graph, value) => {
+  let ordered = Graph.order(graph)
+  if ordered->Array.length > 10000 {
+    Error("timing: graph exceeds 10000 jobs")
+  } else {
+    switch strictObject(value, "durations", ["version", "jobs"]) {
+    | Error(message) => Error(message)
+    | Ok(root) =>
+      switch (field(root, "version", JSON.Decode.float), field(root, "jobs", JSON.Decode.array)) {
+      | (Some(version), Some(rows)) if version == 1.0 && rows->Array.length <= 10000 =>
+        rows->mapIndexed(decodeDuration)->Result.flatMap(entries => {
+          let durations = Belt.MutableMap.String.make()
+          let problem = ref(None)
+          entries->Array.forEach(((id, ms)) => {
+            if problem.contents == None {
+              if Graph.job(graph, id) == None {
+                problem.contents = Some("durations: unknown job " ++ quote(id))
+              } else if durations->Belt.MutableMap.String.has(id) {
+                problem.contents = Some("durations: duplicate job " ++ quote(id))
+              } else {
+                durations->Belt.MutableMap.String.set(id, ms)
+              }
+            }
+          })
+          switch problem.contents {
+          | Some(message) => Error(message)
+          | None =>
+            let missing = ordered->Array.filter(id => !(durations->Belt.MutableMap.String.has(id)))
+            Ok((durations, missing))
+          }
+        })
+      | _ => Error("durations: expected version 1 and at most 10000 jobs")
+      }
+    }
+  }
+}
+
+let criticalPath = (snapshot, durations) => decodeGraph(snapshot)->Result.flatMap(graph =>
+  decodeTiming(graph, durations)->Result.map(((weights, missing)) => {
+    let common = [("version", JSON.Encode.int(1)),
+      ("model", str("unlimited-parallel-structural-duration"))]
+    if missing->Array.length > 0 {
+      obj(common->Array.concat([("status", str("incomplete")),
+        ("missing", JSON.Encode.stringArray(missing)), ("makespanMs", JSON.Encode.null),
+        ("criticalPath", JSON.Encode.array([])), ("jobs", JSON.Encode.array([]))]))
+    } else {
+      let result = Timing.analyze(graph, weights)
+      let jobs = result.rows->Array.map((row: Timing.row) => obj([
+        ("id", str(row.id)), ("durationMs", JSON.Encode.float(row.duration)),
+        ("earliestStartMs", JSON.Encode.float(row.earliestStart)),
+        ("earliestFinishMs", JSON.Encode.float(row.earliestFinish)),
+        ("latestStartMs", JSON.Encode.float(row.latestStart)),
+        ("latestFinishMs", JSON.Encode.float(row.latestFinish)),
+        ("slackMs", JSON.Encode.float(row.slack)),
+        ("critical", JSON.Encode.bool(row.slack == 0.0)),
+      ]))
+      obj(common->Array.concat([("status", str("complete")),
+        ("missing", JSON.Encode.array([])), ("makespanMs", JSON.Encode.float(result.makespan)),
+        ("criticalPath", JSON.Encode.stringArray(result.criticalPath)), ("jobs", JSON.Encode.array(jobs))]))
+    }
+  })
+)

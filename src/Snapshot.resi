@@ -38,3 +38,6 @@ let compareImpact: (JSON.t, JSON.t) => result<JSON.t, string>
 let downstream: (JSON.t, string) => result<JSON.t, string>
 
 let downstreamText: (JSON.t, string) => result<string, string>
+
+/** Bounded structural duration model; missing weights remain incomplete, not zero. */
+let criticalPath: (JSON.t, JSON.t) => result<JSON.t, string>
