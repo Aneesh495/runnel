@@ -58,3 +58,42 @@ test("alternate dependency witnesses agree with direct reachability on 60 seeded
     }
   }
 });
+
+import {reachabilityCover} from "../src/Graph.res.mjs";
+
+test("global reachability cover recognizes longer alternate chains without changing graph",()=>{
+  const g=graph([node("d",["a","c"]),node("c",["b"]),node("b",["a"]),node("a")]);
+  const before=job(g,"d");
+  const r=reachabilityCover(g);
+  assert.equal(r.TAG,"Ok");
+  assert.deepEqual(r._0.redundant,[{jobId:"d",prerequisite:"a"}]);
+  assert.deepEqual(r._0.essential,[{jobId:"b",prerequisite:"a"},
+    {jobId:"c",prerequisite:"b"},{jobId:"d",prerequisite:"c"}]);
+  assert.deepEqual(job(g,"d"),before);
+  assert.equal(reachabilityCover(graph(Array.from({length:129},(_,i)=>node("j"+i)))).TAG,"Error");
+});
+
+test("native cover matches independent deletion on every five-vertex forward DAG",()=>{
+  const labels=["a","b","c","d","e"];
+  const edges=labels.flatMap((a,i)=>labels.slice(i+1).map(b=>[a,b]));
+  for(let mask=0;mask<(1<<edges.length);mask++){
+    const active=edges.filter((_,i)=>mask&(1<<i));
+    const g=graph(labels.slice().reverse().map(id=>node(id,active.filter(([,b])=>b===id).map(([a])=>a))));
+    const got=reachabilityCover(g);
+    assert.equal(got.TAG,"Ok");
+    const reaches=(start,end,rows)=>{
+      const seen=new Set([start]),queue=[start];
+      for(const u of queue)for(const [a,b] of rows)if(a===u&&!seen.has(b)){
+        if(b===end)return true;
+        seen.add(b);queue.push(b);
+      }
+      return false;
+    };
+    const keys=rows=>rows.map(({prerequisite,jobId})=>prerequisite+jobId).sort();
+    const expected=active.filter(([a,b],i)=>!reaches(a,b,active.filter((_,j)=>i!==j))).map(x=>x.join("")).sort();
+    assert.deepEqual(keys(got._0.essential),expected);
+    for(const {jobId,prerequisite} of got._0.redundant){
+      assert(reaches(prerequisite,jobId,got._0.essential.map(e=>[e.prerequisite,e.jobId])));
+    }
+  }
+});
