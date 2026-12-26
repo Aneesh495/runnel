@@ -207,3 +207,88 @@ let alternateDependency = (graph: t, ~jobId: string, ~prerequisite: string, ~max
     }
   }
 }
+
+type shortestAlternative =
+  | NoAlternate
+  | ShortestAlternate({path: array<string>, shortestPaths: int})
+  | AlternativeBudgetExceeded
+
+type pathState = {
+  distance: int,
+  mutable ways: int,
+  parent: string,
+}
+
+// Count distinct shortest vertex paths (saturated at two), not gate equivalence.
+let shortestAlternate = (graph: t, ~jobId: string, ~prerequisite: string, ~maxEdges: int): result<shortestAlternative, string> => {
+  if maxEdges < 1 || maxEdges > 100000 {
+    Error("maxEdges must be 1..100000")
+  } else {
+    switch graph.nodes->Belt.MutableMap.String.get(jobId) {
+    | None => Error("unknown job")
+    | Some(entry) =>
+      if entry.node.needs->Array.find(id => id == prerequisite) == None {
+        Error("not a direct prerequisite")
+      } else {
+        let states = Belt.MutableMap.String.make()
+        states->Belt.MutableMap.String.set(prerequisite, {distance: 0, ways: 1, parent: prerequisite})
+        let queue = [prerequisite]
+        let cursor = ref(0)
+        let examined = ref(0)
+        let exhausted = ref(false)
+        let finished = ref(false)
+        while cursor.contents < (queue->Array.length) && !exhausted.contents && !finished.contents {
+          let here = queue->Belt.Array.getExn(cursor.contents)
+          cursor.contents = cursor.contents + 1
+          let state = states->Belt.MutableMap.String.getExn(here)
+          switch states->Belt.MutableMap.String.get(jobId) {
+          | Some(target) => if state.distance >= target.distance { finished.contents = true }
+          | None => ()
+          }
+          if !finished.contents {
+            let edges = (graph.nodes->Belt.MutableMap.String.getExn(here)).dependents
+            let i = ref(0)
+            while i.contents < (edges->Array.length) && !exhausted.contents {
+              let next = edges->Belt.Array.getExn(i.contents)
+              i.contents = i.contents + 1
+              if examined.contents >= maxEdges {
+                exhausted.contents = true
+              } else {
+                examined.contents = examined.contents + 1
+                if !(here == prerequisite && next == jobId) {
+                  let distance = state.distance + 1
+                  switch states->Belt.MutableMap.String.get(next) {
+                  | None =>
+                    states->Belt.MutableMap.String.set(next, {distance, ways: state.ways, parent: here})
+                    queue->Array.push(next)
+                  | Some(other) =>
+                    if other.distance == distance {
+                      let sum = other.ways + state.ways
+                      other.ways = sum > 2 ? 2 : sum
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+        if exhausted.contents {
+          Ok(AlternativeBudgetExceeded)
+        } else {
+          switch states->Belt.MutableMap.String.get(jobId) {
+          | None => Ok(NoAlternate)
+          | Some(target) =>
+            let reverse = [jobId]
+            let here = ref(jobId)
+            while here.contents != prerequisite {
+              here.contents = (states->Belt.MutableMap.String.getExn(here.contents)).parent
+              reverse->Array.push(here.contents)
+            }
+            reverse->Array.reverse
+            Ok(ShortestAlternate({path: reverse, shortestPaths: target.ways}))
+          }
+        }
+      }
+    }
+  }
+}
