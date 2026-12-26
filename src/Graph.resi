@@ -48,3 +48,10 @@ type shortestAlternative =
     at two; budget exhaustion never claims uniqueness. The direct edge remains
     unchanged, and neither gate equivalence nor timing is inferred. */
 let shortestAlternate: (t, ~jobId: string, ~prerequisite: string, ~maxEdges: int) => result<shortestAlternative, string>
+
+type coverEdge = {jobId: string, prerequisite: string}
+type reachabilityCover = {essential: array<coverEdge>, redundant: array<coverEdge>}
+
+/** Bounded read-only unweighted reachability cover. Never removes original
+    dependencies or asserts equivalence of observed gates, conditions, or timing. */
+let reachabilityCover: t => result<reachabilityCover, string>
