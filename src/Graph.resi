@@ -38,3 +38,13 @@ type dependencyAlternative =
 /** Find a structural alternate dependency path without mutating the graph.
     This does not establish equivalence of recorded gate outcomes. */
 let alternateDependency: (t, ~jobId: string, ~prerequisite: string, ~maxEdges: int) => result<dependencyAlternative, string>
+
+type shortestAlternative =
+  | NoAlternate
+  | ShortestAlternate({path: array<string>, shortestPaths: int})
+  | AlternativeBudgetExceeded
+
+/** Structural shortest alternate path classification. shortestPaths is saturated
+    at two; budget exhaustion never claims uniqueness. The direct edge remains
+    unchanged, and neither gate equivalence nor timing is inferred. */
+let shortestAlternate: (t, ~jobId: string, ~prerequisite: string, ~maxEdges: int) => result<shortestAlternative, string>
