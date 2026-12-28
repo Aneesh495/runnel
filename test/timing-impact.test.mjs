@@ -88,12 +88,19 @@ test("critical path bypass classification matches literal small DAGs and protect
       assert.equal(got.TAG,"Ok",got._0);
       assert.equal(got._0.mandatoryCriticalJobs,mandatory.length);
       assert.equal(got._0.guaranteedZeroJobs,eligible.length-mandatory.length);
-      if(mandatory.length){
-        assert.ok(mandatory.includes(got._0.candidates[0].id));
-        assert.ok(got._0.candidates[0].potentialStructuralSavingsMs>0);
-      }else if(eligible.length){
-        assert.equal(got._0.candidates[0].potentialStructuralSavingsMs,0);
-      }
+      const expected=eligible.map(id=>[id,baseline-span({...weights,[id]:0})])
+        .sort((a,b)=>b[1]-a[1]||weights[b[0]]-weights[a[0]]||a[0].localeCompare(b[0]));
+      assert.equal(got._0.exactRankedJobs,eligible.length);
+      assert.deepEqual(got._0.candidates.map(x=>[x.id,x.potentialStructuralSavingsMs]),expected.slice(0,1));
     }
   }
+});
+
+test("exact global screening chooses the best savings, not longest mandatory duration",()=>{
+  const jobs=s([j("a"),j("b"),j("end",["a","b"])]);
+  const r=timingImpact(jobs,d({a:2,b:1,end:2}),1);
+  assert.equal(r.TAG,"Ok",r._0);
+  assert.equal(r._0.candidates[0].id,"end");
+  assert.equal(r._0.candidates[0].potentialStructuralSavingsMs,2);
+  assert.equal(r._0.exactRankedJobs,2);
 });
