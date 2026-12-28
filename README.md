@@ -147,11 +147,17 @@ The compiler, tests and repository configuration stay in the source checkout.
 This is a private npm package; a verified GitHub preview can be installed
 from its tarball. No npm registry publication is implied.
 
-The verification workflow runs the source tests and demo separately from the
-offline installed-package checks on Ubuntu and macOS. Each job starts from
-its own clean checkout and installs only the locked dependencies, with
-lifecycle scripts disabled. These jobs define the release checks; a local
-pass is not evidence that both hosted jobs passed.
+The verification workflow runs the source tests and demo, builds two
+independent byte-identical npm packages, and retains the resulting tarball,
+checksum and revision-bound receipt. It also retains a Git source archive
+with a separate receipt. Both Ubuntu and macOS installed-package jobs
+download that exact build artifact to a separate directory, independently
+compare every source archive file and executable mode with their own clean
+checkout, check the tarball against the source revision and its checksum,
+and install those exact package bytes offline. A matching filename or
+independently repacked local package is not proof about the shipped archive.
+These are reproducibility and integrity checks, not signatures.
+The previously published preview remains tied to its own tagged revision.
 
 ### Structural duration analysis
 
