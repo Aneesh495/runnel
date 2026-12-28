@@ -36,3 +36,6 @@ let compareRecordedTiming: (JSON.t, array<JSON.t>, JSON.t, array<JSON.t>, float,
 
 /** Combine observed interval evidence and bounded structural impact only on eligible paired durations. */
 let recordedPerformance: (JSON.t, array<JSON.t>, option<float>, int) => result<JSON.t, string>
+
+/** Exact structural critical-route census from eligible intervals in a validated saved capture. */
+let recordedCriticalRoutes: (JSON.t, array<JSON.t>, option<float>) => result<JSON.t, string>

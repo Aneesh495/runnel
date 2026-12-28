@@ -148,6 +148,10 @@ try {
   const perf=JSON.parse(cli("performance-recorded-actions","64","release-manifest.json",...releaseCapture));
   assert.equal(perf.structural.makespanMs,86000);assert.equal(perf.evidence.timeline.observedSpanMs,89000);
   assert.equal(perf.observedSpanMinusModelMs,3000);
+  const savedRoutes=JSON.parse(cli("critical-routes-recorded-actions","release-manifest.json",...releaseCapture));
+  assert.equal(savedRoutes.routes.criticalRouteCount,"1");
+  assert.equal(savedRoutes.routes.makespanMs,86000);
+  assert.ok(savedRoutes.routes.jobs.every(x=>x.mandatory));
   const performanceReceipt=cli("record-performance","64","release-manifest.json",...releaseCapture);
   writeFileSync(join(stage,"derived-receipt.json"),performanceReceipt);
   const checked=JSON.parse(cli("verify-performance","64","derived-receipt.json","release-manifest.json",...releaseCapture));

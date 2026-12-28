@@ -489,6 +489,41 @@ let recordedTimeline = (mapping, pages, declaredAttempt) =>
     }
   })
 
+// Use the same native eligibility authority for every structural analysis.
+// Historical receipts keep their original report schema and byte semantics.
+let durationEvidence = evidence => {
+  let report = decodeObject(evidence, "evidence")
+  let timeline = decodeObject(pick(report, "timeline", "evidence"), "timeline")
+  let rows = array(pick(timeline, "jobs", "timeline"), "timeline.jobs")
+  let eligible = []
+  let excluded = []
+  let earlyJobs = []
+  rows->Array.forEach(row => {
+    let fields = decodeObject(row, "timeline.job")
+    let id = string(pick(fields, "id", "timeline.job"), "timeline.job.id")
+    let observed = string(pick(fields, "observation", "timeline.job"), "timeline.job.observation")
+    let duration = JSON.Decode.float(pick(fields, "durationMs", "timeline.job"))
+    let early = array(pick(fields, "earlyAgainstKnownPrerequisites", "timeline.job"), "timeline.job.early")
+    if early->Array.length > 0 { earlyJobs->Array.push(id) }
+    let reason = if observed != "success" && observed != "failure" {
+      Some("non-execution-or-unknown-observation")
+    } else {
+      switch duration {
+      | None => Some("missing-interval")
+      | Some(ms) if ms > 1000000000.0 => Some("duration-exceeds-model-bound")
+      | Some(ms) =>
+        eligible->Array.push(obj([("id", encoded(id)), ("durationMs", JSON.Encode.float(ms))]))
+        None
+      }
+    }
+    reason->Option.forEach(value => excluded->Array.push(obj([
+      ("id", encoded(id)), ("observation", encoded(observed)), ("reason", encoded(value)),
+    ])))
+  })
+  let durations = obj([("version", JSON.Encode.int(1)), ("jobs", JSON.Encode.array(eligible))])
+  (timeline, durations, excluded, earlyJobs)
+}
+
 // Duration models require eligible terminal execution observations and paired
 // clocks. A skipped/cancelled/unknown observation is not a zero-weight job.
 let recordedPerformance = (mapping, pages, declaredAttempt, limit) =>
@@ -497,35 +532,7 @@ let recordedPerformance = (mapping, pages, declaredAttempt, limit) =>
   } else {
     recordedTimeline(mapping, pages, declaredAttempt)->Result.flatMap(evidence =>
       run(mapping, pages, declaredAttempt)->Result.flatMap(snapshot => {
-        let report = decodeObject(evidence, "evidence")
-        let timeline = decodeObject(pick(report, "timeline", "evidence"), "timeline")
-        let rows = array(pick(timeline, "jobs", "timeline"), "timeline.jobs")
-        let eligible = []
-        let excluded = []
-        let earlyJobs = []
-        rows->Array.forEach(row => {
-          let fields = decodeObject(row, "timeline.job")
-          let id = string(pick(fields, "id", "timeline.job"), "timeline.job.id")
-          let observed = string(pick(fields, "observation", "timeline.job"), "timeline.job.observation")
-          let duration = JSON.Decode.float(pick(fields, "durationMs", "timeline.job"))
-          let early = array(pick(fields, "earlyAgainstKnownPrerequisites", "timeline.job"), "timeline.job.early")
-          if early->Array.length > 0 { earlyJobs->Array.push(id) }
-          let reason = if observed != "success" && observed != "failure" {
-            Some("non-execution-or-unknown-observation")
-          } else {
-            switch duration {
-            | None => Some("missing-interval")
-            | Some(ms) if ms > 1000000000.0 => Some("duration-exceeds-model-bound")
-            | Some(ms) =>
-              eligible->Array.push(obj([("id", encoded(id)), ("durationMs", JSON.Encode.float(ms))]))
-              None
-            }
-          }
-          reason->Option.forEach(value => excluded->Array.push(obj([
-            ("id", encoded(id)), ("observation", encoded(observed)), ("reason", encoded(value)),
-          ])))
-        })
-        let durations = obj([("version", JSON.Encode.int(1)), ("jobs", JSON.Encode.array(eligible))])
+        let (timeline, durations, excluded, earlyJobs) = durationEvidence(evidence)
         Snapshot.criticalPath(snapshot, durations)->Result.flatMap(structural => {
           let impact = excluded->Array.length == 0 ?
             Snapshot.timingImpact(snapshot, durations, limit) : Ok(JSON.Encode.null)
@@ -549,6 +556,21 @@ let recordedPerformance = (mapping, pages, declaredAttempt, limit) =>
       })
     )
   }
+
+// An independent versioned route report for saved captures. Do not change
+// the existing performance receipt schema; excluded durations remain unknown.
+let recordedCriticalRoutes = (mapping, pages, declaredAttempt) =>
+  recordedTimeline(mapping, pages, declaredAttempt)->Result.flatMap(evidence =>
+    run(mapping, pages, declaredAttempt)->Result.flatMap(snapshot => {
+      let (_, durations, excluded, earlyJobs) = durationEvidence(evidence)
+      Snapshot.criticalRoutes(snapshot, durations)->Result.map(routes => obj([
+        ("version", JSON.Encode.int(1)), ("model", encoded("recorded-and-structural-critical-routes")),
+        ("evidence", evidence), ("snapshot", snapshot), ("eligibleDurations", durations),
+        ("excludedDurations", JSON.Encode.array(excluded)),
+        ("earlyAgainstKnownJobs", JSON.Encode.stringArray(earlyJobs)), ("routes", routes),
+      ]))
+    })
+  )
 
 // Compare the saved rows, not newly inferred execution. Numeric provider ID
 // equality is evidence of identity only, not evidence of another execution.
