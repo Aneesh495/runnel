@@ -178,6 +178,12 @@ Disconnected tied routes and zero-duration jobs are included; an empty graph
 has zero routes. Missing duration evidence remains incomplete. This is not a
 claim that any particular route ran, blocked another job, or caused a delay.
 
+For a saved provider capture, `runnel critical-routes-recorded-actions MANIFEST MAP PAGE...`
+uses the same verified duration eligibility rules as recorded performance. Skipped,
+cancelled, unknown, incomplete, or over-bound intervals are explicitly excluded;
+the census stays incomplete instead of treating them as zero. The report carries
+source manifest evidence without changing the existing performance receipt schema.
+
 `runnel timing-savings SNAPSHOT.json DURATIONS.json ALTERNATIVES.json` evaluates
 1–64 independently specified one-job duration reductions against the same
 complete structural baseline. The alternatives file has the duration-file

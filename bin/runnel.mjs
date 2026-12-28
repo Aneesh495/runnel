@@ -121,6 +121,7 @@ const commandGroups = [
     ["compare-recorded-timing", "BEFORE_MANIFEST BEFORE_MAP BEFORE_PAGE... -- AFTER_MANIFEST AFTER_MAP AFTER_PAGE...", "Compare digest-verified timing evidence for two attempts."],
     ["record-performance", "LIMIT MANIFEST MAP PAGE...", "Emit a deterministic receipt for a derived performance report."],
     ["verify-performance", "LIMIT RECEIPT MANIFEST MAP PAGE...", "Recompute the native report from explicit inputs and verify exact receipt bytes."],
+    ["critical-routes-recorded-actions", "MANIFEST MAP PAGE...", "Count exact longest structural routes using eligible recorded intervals."],
     ["performance-recorded-actions", "LIMIT MANIFEST MAP PAGE...", "Compare recorded timing with eligible structural duration evidence and bounded hypothetical savings."],
     ["timeline-recorded-actions", "MANIFEST MAP PAGE...", "Replay digest-verified provider timing evidence and structural anomalies."],
     ["import-recorded-actions", "MANIFEST MAP PAGE...", "Verify capture digests and output a snapshot."],
@@ -230,6 +231,14 @@ function main(args) {
     if (supplied.error) return fail("performance receipt: "+supplied.error,true);
     if (!receipt.equals(supplied.bytes)) return fail("performance receipt does not match explicit inputs and derived report",true);
     return print({TAG:"Ok",_0:{version:1,verified:true,receipt_sha256:sha256(receipt)}});
+  }
+  if (command === "critical-routes-recorded-actions") {
+    if (args.length < 4 || args.slice(1).some(arg=>arg.startsWith("-"))) return usage(command);
+    const capture=readRecordedCapture(args.slice(1));
+    if (capture.error) return fail(capture.error,true);
+    const report=actions.recordedCriticalRoutes(capture.map,capture.pages,capture.manifest.attempt);
+    if (report.TAG==="Error") return fail(report._0,true);
+    return print({TAG:"Ok",_0:{...report._0,source_manifest:capture.manifest}});
   }
   if (command === "performance-recorded-actions") {
     if (args.length < 5 || args.slice(1).some(arg=>arg.startsWith("-"))) return usage(command);

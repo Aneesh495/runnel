@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {recordedPerformance} from "../src/ActionsImport.res.mjs";
+import {recordedPerformance, recordedCriticalRoutes} from "../src/ActionsImport.res.mjs";
 const mapping={version:1,run_id:10,jobs:[
  {job_id:101,id:"a",needs:[],condition:"all-succeeded"},
  {job_id:102,id:"b",needs:["a"],condition:"all-succeeded"},
@@ -83,5 +83,64 @@ test("derived receipt binds exact capture manifest bytes, settings and report",a
    writeFileSync(join(dir,"receipt.json"),JSON.stringify(parsed));
    const tamper=verify();assert.equal(tamper.status,2);assert.match(tamper.stderr,/does not match/);assert.equal(tamper.stdout,"");
    assert.equal(readFileSync(join(dir,"manifest.json"),"utf8"),base.stdout);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test("recorded route census uses identical exclusions and exact tied participation",()=>{
+ const tie=[data[0],data[1],{...data[2],completed_at:"2026-01-01T00:00:13Z"}];
+ for(const jobs of [tie,[tie[0],{...tie[1],completed_at:null},{...tie[2],conclusion:"skipped"}]]){
+   const pages=[{total_count:3,jobs}];
+   const r=recordedCriticalRoutes(mapping,pages,1), p=performance(jobs);
+   assert.equal(r.TAG,"Ok",r._0);assert.equal(p.TAG,"Ok",p._0);
+   assert.deepEqual(r._0.eligibleDurations,p._0.eligibleDurations);
+   assert.deepEqual(r._0.excludedDurations,p._0.excludedDurations);
+   assert.deepEqual(r._0.earlyAgainstKnownJobs,p._0.earlyAgainstKnownJobs);
+   if(r._0.excludedDurations.length){
+     assert.equal(r._0.routes.status,"incomplete");
+     assert.equal(r._0.routes.criticalRouteCount,null);
+     assert.deepEqual(r._0.routes.jobs,[]);
+   }else{
+     assert.equal(r._0.routes.makespanMs,12000);
+     assert.equal(r._0.routes.criticalRouteCount,"2");
+     assert.deepEqual(r._0.routes.jobs.map(x=>[x.id,x.criticalRoutesThrough,x.mandatory]),
+       p._0.structural.jobs.map(x=>[x.id,"1",false]));
+   }
+ }
+});
+test("actual saved release routes bind source manifest and withhold incomplete counts",async()=>{
+ const {readFileSync,mkdtempSync,writeFileSync,rmSync}=await import("node:fs");
+ const {tmpdir}=await import("node:os");
+ const {join,resolve}=await import("node:path");
+ const {spawnSync}=await import("node:child_process");
+ const root="examples/actions/loadline-release/";
+ const map=JSON.parse(readFileSync(root+"map.json","utf8"));
+ const page=JSON.parse(readFileSync(root+"jobs.json","utf8"));
+ const r=recordedCriticalRoutes(map,[page],1);
+ assert.equal(r.TAG,"Ok",r._0);
+ assert.equal(r._0.evidence.run_id,51784095352);
+ assert.equal(r._0.routes.makespanMs,86000);
+ assert.equal(r._0.routes.criticalRouteCount,"1");
+ assert.deepEqual(r._0.routes.jobs.map(x=>[x.id,x.criticalRoutesThrough,x.mandatory]),
+   [["verify-linux","1",true],["publish","1",true]]);
+ const incomplete=recordedCriticalRoutes(map,[{...page,jobs:[page.jobs[0],{...page.jobs[1],completed_at:null}]}],1);
+ assert.equal(incomplete.TAG,"Ok",incomplete._0);
+ assert.equal(incomplete._0.routes.criticalRouteCount,null);
+ const dir=mkdtempSync(join(tmpdir(),"runnel-recorded-routes-"));
+ try{
+   const cli=resolve("bin/runnel.mjs"),files=[resolve(root+"map.json"),resolve(root+"jobs.json")];
+   const run=(...args)=>spawnSync(process.execPath,[cli,...args],{cwd:dir,encoding:"utf8"});
+   const manifest=run("record-actions","51784095352","1",...files);
+   assert.equal(manifest.status,0,manifest.stderr);
+   writeFileSync(join(dir,"manifest.json"),manifest.stdout);
+   const actual=run("critical-routes-recorded-actions","manifest.json",...files);
+   assert.equal(actual.status,0,actual.stderr);
+   const report=JSON.parse(actual.stdout);
+   assert.deepEqual(report.routes,r._0.routes);
+   assert.deepEqual(report.source_manifest,JSON.parse(manifest.stdout));
+   // Alter the saved page bytes without regenerating the manifest.
+   const changed=join(dir,"changed.json");writeFileSync(changed,JSON.stringify(page));
+   const refused=run("critical-routes-recorded-actions","manifest.json",files[0],changed);
+   assert.equal(refused.status,2);assert.equal(refused.stdout,"");
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
