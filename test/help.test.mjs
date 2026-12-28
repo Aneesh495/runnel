@@ -26,7 +26,7 @@ test("command help exposes signatures and cautions without opening a capture", (
   for (const command of ["explain", "compare", "trace", "downstream", "bottlenecks", "list-actions-jobs", "project-actions",
     "record-actions", "import-actions", "compare-actions", "import-recorded-actions",
     "explain-recorded-actions", "trace-recorded-actions", "bottlenecks-recorded-actions",
-    "compare-recorded-actions"]) {
+    "compare-recorded-actions", "timing-budget"]) {
     const result = cli("help", command);
     assert.equal(result.status, 0, command);
     assert.equal(result.stderr, "", command);

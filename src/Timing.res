@@ -240,3 +240,48 @@ let criticalRouteCensus = (graph: Graph.t, baseline: analysis): routeCensus => {
   })
   {total: total.contents, jobs}
 }
+
+
+// Bounded portfolio of explicit, independent acceleration offers. Enumerate
+// feasible subsets in a canonical exclusion-first order. No CI execution or
+// real-world cost inference: both cost and duration are declared inputs.
+type purchase = {id: string, replacement: float, cost: float}
+type budgetChoice = {makespan: float, cost: float, selected: array<string>, criticalPath: array<string>}
+type budgetResult = {baselineMakespan: float, best: budgetChoice, feasible: int, optimal: int}
+
+let optimizeBudget = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>, offers: array<purchase>, budget: float): budgetResult => {
+  let sorted = offers->Belt.SortArray.stableSortBy((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  let (baseline, path, _) = forwardModel(graph, durations, None)
+  let revised = Belt.MutableMap.String.make()
+  durations->Belt.MutableMap.String.forEach((id, ms) => revised->Belt.MutableMap.String.set(id, ms))
+  let best = ref({makespan: baseline, cost: 0.0, selected: [], criticalPath: path})
+  let feasible = ref(0)
+  let optimal = ref(0)
+  let rec search = (i, cost, chosen) => {
+    if cost <= budget {
+      if i == sorted->Array.length {
+        let (makespan, criticalPath, _) = forwardModel(graph, revised, None)
+        feasible.contents = feasible.contents + 1
+        let incumbent = best.contents
+        if makespan < incumbent.makespan || (makespan == incumbent.makespan && cost < incumbent.cost) {
+          best.contents = {makespan, cost, selected: chosen, criticalPath}
+          optimal.contents = 1
+        } else if makespan == incumbent.makespan && cost == incumbent.cost {
+          optimal.contents = optimal.contents + 1
+        }
+      } else {
+        let offer = sorted->Belt.Array.getExn(i)
+        search(i + 1, cost, chosen)
+        if cost +. offer.cost <= budget {
+          let previous = revised->Belt.MutableMap.String.getExn(offer.id)
+          revised->Belt.MutableMap.String.set(offer.id, offer.replacement)
+          search(i + 1, cost +. offer.cost, chosen->Array.concat([offer.id]))
+          revised->Belt.MutableMap.String.set(offer.id, previous)
+        }
+      }
+    }
+  }
+  search(0, 0.0, [])
+  {baselineMakespan: baseline, best: best.contents, feasible: feasible.contents, optimal: optimal.contents}
+}
