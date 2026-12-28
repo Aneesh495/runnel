@@ -13,7 +13,9 @@ test("ranked structural reductions discount tied critical branches and disclose 
   assert.deepEqual(all._0.candidates.map(x=>[x.id,x.potentialStructuralSavingsMs]),[["end",3],["start",2],["a",0],["b",0]]);
   const limited=timingImpact(jobs,weights,2)._0;
   assert.equal(limited.omittedJobs,2);assert.equal(limited.eligibleCriticalJobs,4);
-  assert.deepEqual(limited.candidates.map(x=>x.id),["a","b"]);
+  assert.deepEqual(limited.candidates.map(x=>x.id),["end","start"]);
+  assert.equal(all._0.mandatoryCriticalJobs,2);
+  assert.equal(all._0.guaranteedZeroJobs,2);
   assert.equal(timingImpact(jobs,weights,65).TAG,"Error");
   assert.equal(timingImpact(jobs,d({start:2}),5).TAG,"Error");
 });
@@ -59,4 +61,39 @@ test("rank 64 counterfactuals in a 100-stage 1000-job graph against the stage or
   assert.equal(item.counterfactualCriticalPath.reduce((total,id)=>total+weights[id],0),6940);
  }
  assert.deepEqual(timingImpact(s([...jobs].reverse()),d(Object.fromEntries(Object.entries(weights).reverse())),64),result);
+});
+
+test("critical path bypass classification matches literal small DAGs and protects useful screening",()=>{
+  for(let mask=0;mask<1024;mask++){
+    const jobs=[];let bit=0;
+    for(let i=0;i<5;i++){
+      const needs=[];
+      for(let k=0;k<i;k++,bit++)if(mask&(1<<bit))needs.push("n"+k);
+      jobs.push(j("n"+i,needs));
+    }
+    const paths=[];
+    function walk(id,p){
+      const next=[...p,id], children=jobs.filter(x=>x.needs.includes(id));
+      if(!children.length)paths.push(next);else children.forEach(x=>walk(x.id,next));
+    }
+    jobs.filter(x=>!x.needs.length).forEach(x=>walk(x.id,[]));
+    for(let profile=0;profile<3;profile++){
+      const weights=Object.fromEntries(jobs.map((job,i)=>[job.id,(mask+i*(profile+1)+profile)%3]));
+      const span=v=>Math.max(...paths.map(p=>p.reduce((sum,id)=>sum+v[id],0)));
+      const baseline=span(weights);
+      const critical=paths.filter(p=>p.reduce((sum,id)=>sum+weights[id],0)===baseline);
+      const eligible=[...new Set(critical.flat())].filter(id=>weights[id]>0);
+      const mandatory=eligible.filter(id=>critical.every(p=>p.includes(id)));
+      const got=timingImpact(s(jobs),d(weights),1);
+      assert.equal(got.TAG,"Ok",got._0);
+      assert.equal(got._0.mandatoryCriticalJobs,mandatory.length);
+      assert.equal(got._0.guaranteedZeroJobs,eligible.length-mandatory.length);
+      if(mandatory.length){
+        assert.ok(mandatory.includes(got._0.candidates[0].id));
+        assert.ok(got._0.candidates[0].potentialStructuralSavingsMs>0);
+      }else if(eligible.length){
+        assert.equal(got._0.candidates[0].potentialStructuralSavingsMs,0);
+      }
+    }
+  }
 });
