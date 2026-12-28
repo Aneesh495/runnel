@@ -727,21 +727,25 @@ let timingSavings = (snapshot, durations, alternatives) => decodeGraph(snapshot)
                     problem.contents = Some("alternative: replacement duration exceeds baseline for " ++ quote(id))
                   } else {
                     seen->Belt.MutableMap.String.set(id, true)
-                    // Clone by explicit graph IDs; no mutation of baseline timings.
-                    let candidate = Belt.MutableMap.String.make()
-                    Graph.order(graph)->Array.forEach(key => candidate->Belt.MutableMap.String.set(
-                      key, key == id ? ms : weights->Belt.MutableMap.String.getExn(key)))
-                    let result = Timing.analyze(graph, candidate)
-                    let after = result.rows->Array.filter(row => row.Timing.slack == 0.0)->Array.map(row => row.Timing.id)
-                    let afterSet = Belt.MutableSet.String.fromArray(after)
+                    // Reducing a noncritical job cannot alter any longest path:
+                    // no longest path contains it, and every other path is unchanged.
+                    // A no-op likewise preserves the complete witness and critical set.
+                    let unchanged = ms == previous || !(beforeSet->Belt.MutableSet.String.has(id))
+                    let result = if unchanged { baseline } else {
+                      Timing.analyzeWithOverride(graph, weights, Some((id, ms)))
+                    }
+                    let after = if unchanged { before } else {
+                      result.rows->Array.filter(row => row.Timing.slack == 0.0)->Array.map(row => row.Timing.id)
+                    }
+                    let afterSet = if unchanged { beforeSet } else { Belt.MutableSet.String.fromArray(after) }
                     outcomes->Array.push(obj([
                       ("id", str(id)), ("baselineDurationMs", JSON.Encode.float(previous)),
                       ("replacementDurationMs", JSON.Encode.float(ms)),
                       ("makespanMs", JSON.Encode.float(result.makespan)),
                       ("savingsMs", JSON.Encode.float(baseline.makespan -. result.makespan)),
                       ("criticalPath", JSON.Encode.stringArray(result.criticalPath)),
-                      ("newlyCritical", JSON.Encode.stringArray(after->Array.filter(key => !(beforeSet->Belt.MutableSet.String.has(key))))),
-                      ("noLongerCritical", JSON.Encode.stringArray(before->Array.filter(key => !(afterSet->Belt.MutableSet.String.has(key))))),
+                      ("newlyCritical", JSON.Encode.stringArray(unchanged ? [] : after->Array.filter(key => !(beforeSet->Belt.MutableSet.String.has(key))))),
+                      ("noLongerCritical", JSON.Encode.stringArray(unchanged ? [] : before->Array.filter(key => !(afterSet->Belt.MutableSet.String.has(key))))),
                     ]))
                   }
                 }

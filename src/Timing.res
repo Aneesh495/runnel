@@ -60,9 +60,9 @@ let counterfactual = (graph, durations, id, replacement) => {
   (makespan, criticalPath)
 }
 
-let analyze = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>): analysis => {
+let analyzeWithOverride = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>, override): analysis => {
   let ordered = Graph.order(graph)
-  let (makespan, criticalPath, forward) = forwardModel(graph, durations, None)
+  let (makespan, criticalPath, forward) = forwardModel(graph, durations, override)
   let latest = Belt.MutableMap.String.make()
   ordered->Belt.Array.reverse->Array.forEach(id => {
     let children = Graph.dependents(graph, id)->Belt.Option.getExn
@@ -83,6 +83,8 @@ let analyze = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>): anal
   {makespan, criticalPath, rows}
 }
 
+
+let analyze = (graph, durations) => analyzeWithOverride(graph, durations, None)
 
 // Every longest source-to-sink path uses only zero-slack vertices and tight
 // dependency edges. A vertex lies on all such paths exactly when no critical
