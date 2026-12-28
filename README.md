@@ -220,15 +220,15 @@ expectations, including reversed input order. These are synthetic structural
 controls, not a claim about production CI throughput.
 
 For a bounded prioritization experiment, use
-`runnel timing-impact SNAPSHOT.json DURATIONS.json LIMIT`. It screens at most
-64 positive-duration critical jobs, prioritizing those on every longest
-source-to-sink path, then largest duration and logical ID. A single pass over
-tight zero-slack edges identifies bypassable vertices: no individual
-reduction at such a vertex can shorten the structural makespan. The report
-discloses mandatory and guaranteed-zero counts, evaluates each selected
-job at zero duration, and ranks actual hypothetical savings. The selection
-does not guarantee optimal ranking among omitted mandatory jobs. This is
-neither an execution plan nor a claim about observed runner throughput.
+`runnel timing-impact SNAPSHOT.json DURATIONS.json LIMIT`. It ranks all eligible jobs
+and returns witness paths for at most 64 positive-duration critical jobs.
+A range-maximum pass computes exact hypothetical single-job savings for
+every eligible job without re-running the graph for each omitted job: the
+best path bypassing a vertex competes with its shortened through-path.
+Results are selected globally by exact savings (then duration and ID).
+The report distinguishes exact ranked jobs from materialized witness paths
+and discloses mandatory/guaranteed-zero counts. This is neither an execution
+plan nor a claim about observed runner throughput.
 
 For saved provider timestamps, use
 `runnel performance-recorded-actions LIMIT MANIFEST MAP PAGE...`.
