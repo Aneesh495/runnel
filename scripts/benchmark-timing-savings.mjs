@@ -46,3 +46,29 @@ for(const n of [512,1024,2048,4096]){
   baselineMs,candidateMs,baselineMedian:median(baselineMs),candidateMedian:median(candidateMs),
   outputEqual:true}));
 }
+
+
+// Vary graph composition and the fraction of unchanged longest paths.
+// Sparse independent chains and dense joined stages have different edge counts.
+// All-critical reductions are the negative control for fast-path applicability.
+function shape(width,depth,dense,control){
+ const jobs=[],weights=[],changes=[];let prev=[];
+ for(let i=0;i<depth;i++){
+  const ids=Array.from({length:width},(_,k)=>"j"+String(i).padStart(5,"0")+"-"+k);
+  for(let k=0;k<width;k++){
+   jobs.push({id:ids[k],needs:dense?prev:i?[prev[k]]:[],condition:"all-succeeded",observation:"unknown"});
+   weights.push({id:ids[k],durationMs:k===0?10:1+k});
+  }
+  if(i<64){const k=control==="critical"?0:control==="mixed"?i%width:1+(i%(width-1));changes.push({id:ids[k],durationMs:0});}
+  prev=ids;
+ }
+ return [{version:1,jobs},{version:1,jobs:weights},{version:1,jobs:changes}];
+}
+for(const [name,width,depth,dense,control] of [["sparse",8,256,false,"noncritical"],["dense",6,512,true,"noncritical"],["mixed",6,512,true,"mixed"],["all-critical-control",6,512,true,"critical"]]){
+ const args=shape(width,depth,dense,control),baselineMs=[],candidateMs=[];
+ for(let i=0;i<3;i++){
+  let a,b;if(i%2){b=run(after,...args);a=run(before,...args);}else{a=run(before,...args);b=run(after,...args);}
+  assert.deepEqual(a[1],b[1]);baselineMs.push(a[0]);candidateMs.push(b[0]);
+ }
+ console.log(JSON.stringify({name,jobs:args[0].jobs.length,edges:args[0].jobs.reduce((sum,j)=>sum+j.needs.length,0),alternatives:args[2].jobs.length,baselineMs,candidateMs,baselineMedian:median(baselineMs),candidateMedian:median(candidateMs),outputEqual:true}));
+}
