@@ -116,3 +116,16 @@ test("actual Linebound failed-job rerun distinguishes identical clocks from chan
  assert.equal(same.TAG,"Ok",same._0);
  assert.equal(same._0.jobs.find(x=>x.id==="core").intervalEvidence,"same-recorded-interval");
 });
+
+test("equivalent duplicate provider clocks do not manufacture a conflict",()=>{
+ const alternate={...jobs[0],started_at:"2026-01-01T00:00:00.000Z",completed_at:"2026-01-01T00:00:10.000Z"};
+ const left=recordedTimeline(mapping,[page(jobs),page([alternate])],2);
+ const right=recordedTimeline(mapping,[page([alternate]),page(jobs)],2);
+ assert.equal(left.TAG,"Ok",left._0);
+ assert.equal(right.TAG,"Ok",right._0);
+ assert.deepEqual(left._0,right._0,"overlap order must not change recorded evidence");
+ assert.equal(left._0.timeline.observedSpanMs,15000);
+ assert.equal(left._0.saved_rows[0].started_at,alternate.started_at);
+ const changed={...alternate,started_at:"2026-01-01T00:00:00.001Z"};
+ assert.equal(recordedTimeline(mapping,[page(jobs),page([changed])],2).TAG,"Error");
+});
