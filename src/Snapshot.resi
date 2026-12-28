@@ -50,3 +50,6 @@ let recordedTimeline: (JSON.t, JSON.t) => result<JSON.t, string>
 
 /** Rank bounded independent zero-duration structural counterfactuals among positive-duration critical jobs. */
 let timingImpact: (JSON.t, JSON.t, int) => result<JSON.t, string>
+
+/** Exact decimal critical route multiplicity and participation; missing duration evidence remains incomplete. */
+let criticalRoutes: (JSON.t, JSON.t) => result<JSON.t, string>

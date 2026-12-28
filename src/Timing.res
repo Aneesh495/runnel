@@ -191,3 +191,52 @@ let zeroDurationSavings = (graph: Graph.t, baseline: analysis) => {
   })
   savings
 }
+
+// Count all distinct longest source-to-sink vertex paths, rather than just
+// one deterministic witness. Each path through a vertex has a unique tight
+// prefix and suffix. Bigint preserves exponential counts exactly.
+type routeRow = {id: string, through: bigint, mandatory: bool}
+type routeCensus = {total: bigint, jobs: array<routeRow>}
+let criticalRouteCensus = (graph: Graph.t, baseline: analysis): routeCensus => {
+  let byId = Belt.MutableMap.String.make()
+  baseline.rows->Array.forEach(row => byId->Belt.MutableMap.String.set(row.id, row))
+  let prefixes = Belt.MutableMap.String.make()
+  let total = ref(0n)
+  baseline.rows->Array.forEach(row => {
+    let count = ref(0n)
+    if row.slack == 0.0 {
+      let node = Graph.job(graph, row.id)->Belt.Option.getExn
+      if node.needs->Array.length == 0 { count.contents = 1n }
+      node.needs->Array.forEach(dep => {
+        let prior: row = byId->Belt.MutableMap.String.getExn(dep)
+        if prior.slack == 0.0 && prior.earliestFinish == row.earliestStart {
+          count.contents = BigInt.add(count.contents, prefixes->Belt.MutableMap.String.getExn(dep))
+        }
+      })
+      if Graph.dependents(graph, row.id)->Belt.Option.getExn->Array.length == 0 {
+        total.contents = BigInt.add(total.contents, count.contents)
+      }
+    }
+    prefixes->Belt.MutableMap.String.set(row.id, count.contents)
+  })
+  let suffixes = Belt.MutableMap.String.make()
+  baseline.rows->Belt.Array.reverse->Array.forEach(row => {
+    let count = ref(0n)
+    if row.slack == 0.0 {
+      let children = Graph.dependents(graph, row.id)->Belt.Option.getExn
+      if children->Array.length == 0 { count.contents = 1n }
+      children->Array.forEach(child => {
+        let next: row = byId->Belt.MutableMap.String.getExn(child)
+        if next.slack == 0.0 && row.earliestFinish == next.earliestStart {
+          count.contents = BigInt.add(count.contents, suffixes->Belt.MutableMap.String.getExn(child))
+        }
+      })
+    }
+    suffixes->Belt.MutableMap.String.set(row.id, count.contents)
+  })
+  let jobs = baseline.rows->Array.map(row => {
+    let through = BigInt.mul(prefixes->Belt.MutableMap.String.getExn(row.id), suffixes->Belt.MutableMap.String.getExn(row.id))
+    {id: row.id, through, mandatory: total.contents != 0n && through == total.contents}
+  })
+  {total: total.contents, jobs}
+}

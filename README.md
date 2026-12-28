@@ -168,6 +168,16 @@ recorded job was runnable, ran for that duration, or would follow this schedule.
 The model is bounded to 10,000 jobs and 0–1,000,000,000 integer milliseconds
 per job to keep all sums exact.
 
+Use `runnel critical-routes SNAPSHOT.json DURATIONS.json` to distinguish one
+critical witness from the entire set of longest structural routes. It reports
+exact root-to-sink path counts and, for every job, the number of critical routes
+that pass through it and whether it lies on every such route. Counts are decimal
+strings, not rounded JSON numbers. The ReScript core combines tight-prefix and
+tight-suffix counts using arbitrary-precision integers without enumerating paths.
+Disconnected tied routes and zero-duration jobs are included; an empty graph
+has zero routes. Missing duration evidence remains incomplete. This is not a
+claim that any particular route ran, blocked another job, or caused a delay.
+
 `runnel timing-savings SNAPSHOT.json DURATIONS.json ALTERNATIVES.json` evaluates
 1–64 independently specified one-job duration reductions against the same
 complete structural baseline. The alternatives file has the duration-file

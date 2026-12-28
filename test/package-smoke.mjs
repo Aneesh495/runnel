@@ -125,6 +125,10 @@ try {
   const timing = JSON.parse(cli("critical-path", "snapshot.json", "durations.json"));
   assert.equal(timing.makespanMs, 8);
   assert.deepEqual(timing.criticalPath, ["macos"]);
+  const routes = JSON.parse(cli("critical-routes", "snapshot.json", "durations.json"));
+  assert.equal(routes.criticalRouteCount, "1");
+  assert.deepEqual(routes.jobs.map(x=>[x.id,x.criticalRoutesThrough,x.mandatory]),
+    [["linux","0",false],["macos","1",true]]);
   writeFileSync(join(stage,"alternative.json"), JSON.stringify({version:1,
     jobs:[{id:"macos",durationMs:2}]}));
   const savings = JSON.parse(cli("timing-savings", "snapshot.json", "durations.json", "alternative.json"));

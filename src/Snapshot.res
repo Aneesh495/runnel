@@ -695,6 +695,29 @@ let criticalPath = (snapshot, durations) => decodeGraph(snapshot)->Result.flatMa
   })
 )
 
+// Exact multiplicity of structural critical routes. Strings are intentional:
+// finite DAG path populations can exceed the exact JSON number range.
+let criticalRoutes = (snapshot, durations) => decodeGraph(snapshot)->Result.flatMap(graph =>
+  decodeTiming(graph, durations)->Result.map(((weights, missing)) => {
+    let common = [("version", JSON.Encode.int(1)), ("model", str("unlimited-parallel-structural-critical-routes"))]
+    if missing->Array.length > 0 {
+      obj(common->Array.concat([("status", str("incomplete")),
+        ("missing", JSON.Encode.stringArray(missing)), ("makespanMs", JSON.Encode.null),
+        ("criticalRouteCount", JSON.Encode.null), ("jobs", JSON.Encode.array([]))]))
+    } else {
+      let baseline = Timing.analyze(graph, weights)
+      let result = Timing.criticalRouteCensus(graph, baseline)
+      obj(common->Array.concat([("status", str("complete")), ("missing", JSON.Encode.array([])),
+        ("makespanMs", JSON.Encode.float(baseline.makespan)),
+        ("criticalRouteCount", str(BigInt.toString(result.total))),
+        ("jobs", JSON.Encode.array(result.jobs->Array.map((row: Timing.routeRow) => obj([
+          ("id", str(row.id)), ("criticalRoutesThrough", str(BigInt.toString(row.through))),
+          ("mandatory", JSON.Encode.bool(row.mandatory)),
+        ]))))]))
+    }
+  })
+)
+
 // Each alternative changes only its declared job, preserving the common baseline.
 // It is a different structural model, not a recommendation to change CI.
 let timingSavings = (snapshot, durations, alternatives) => decodeGraph(snapshot)->Result.flatMap(graph =>
