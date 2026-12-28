@@ -709,6 +709,10 @@ let timingSavings = (snapshot, durations, alternatives) => decodeGraph(snapshot)
         | (Some(version), Some(rows)) if version == 1.0 && rows->Array.length > 0 && rows->Array.length <= 64 =>
           rows->mapIndexed(decodeDuration)->Result.flatMap(changes => {
             let baseline = Timing.analyze(graph, weights)
+            // A common baseline serves every alternative. Indexed membership
+            // preserves topological output order without pairwise scans.
+            let before = baseline.rows->Array.filter(row => row.Timing.slack == 0.0)->Array.map(row => row.Timing.id)
+            let beforeSet = Belt.MutableSet.String.fromArray(before)
             let seen = Belt.MutableMap.String.make()
             let problem = ref(None)
             let outcomes = []
@@ -728,16 +732,16 @@ let timingSavings = (snapshot, durations, alternatives) => decodeGraph(snapshot)
                     Graph.order(graph)->Array.forEach(key => candidate->Belt.MutableMap.String.set(
                       key, key == id ? ms : weights->Belt.MutableMap.String.getExn(key)))
                     let result = Timing.analyze(graph, candidate)
-                    let before = baseline.rows->Array.filter(row => row.Timing.slack == 0.0)->Array.map(row => row.Timing.id)
                     let after = result.rows->Array.filter(row => row.Timing.slack == 0.0)->Array.map(row => row.Timing.id)
+                    let afterSet = Belt.MutableSet.String.fromArray(after)
                     outcomes->Array.push(obj([
                       ("id", str(id)), ("baselineDurationMs", JSON.Encode.float(previous)),
                       ("replacementDurationMs", JSON.Encode.float(ms)),
                       ("makespanMs", JSON.Encode.float(result.makespan)),
                       ("savingsMs", JSON.Encode.float(baseline.makespan -. result.makespan)),
                       ("criticalPath", JSON.Encode.stringArray(result.criticalPath)),
-                      ("newlyCritical", JSON.Encode.stringArray(after->Array.filter(key => !(before->Array.includes(key))))),
-                      ("noLongerCritical", JSON.Encode.stringArray(before->Array.filter(key => !(after->Array.includes(key))))),
+                      ("newlyCritical", JSON.Encode.stringArray(after->Array.filter(key => !(beforeSet->Belt.MutableSet.String.has(key))))),
+                      ("noLongerCritical", JSON.Encode.stringArray(before->Array.filter(key => !(afterSet->Belt.MutableSet.String.has(key))))),
                     ]))
                   }
                 }
