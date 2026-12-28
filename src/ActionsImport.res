@@ -400,6 +400,21 @@ external replaceOnce: (string, string, string) => string = "replace"
 type providerClock = {raw: string, ms: float}
 type savedClock = {started: option<providerClock>, completed: option<providerClock>}
 
+// Two accepted UTC spellings may denote the same millisecond. Reconcile
+// instants, preserving a deterministic actually observed spelling for receipts.
+let sameInstant = (left: option<providerClock>, right: option<providerClock>) =>
+  switch (left, right) {
+  | (None, None) => true
+  | (Some(a), Some(b)) => a.ms == b.ms
+  | _ => false
+  }
+
+let stableClock = (left: option<providerClock>, right: option<providerClock>) =>
+  switch (left, right) {
+  | (Some(a), Some(b)) => Some(a.raw <= b.raw ? a : b)
+  | _ => left
+  }
+
 let providerClock = (row, field, path): option<providerClock> =>
   switch Dict.get(row, field) {
   | None => None
@@ -431,7 +446,13 @@ let recordedTimeline = (mapping, pages, declaredAttempt) =>
             completed: providerClock(row, "completed_at", path),
           }
           switch clockById->Belt.MutableMap.String.get(key) {
-          | Some(previous) => require(previous == clock, path ++ ": conflicting timestamps for job " ++ key)
+          | Some(previous) =>
+            require(sameInstant(previous.started, clock.started) &&
+              sameInstant(previous.completed, clock.completed), path ++ ": conflicting timestamps for job " ++ key)
+            clockById->Belt.MutableMap.String.set(key, {
+              started: stableClock(previous.started, clock.started),
+              completed: stableClock(previous.completed, clock.completed),
+            })
           | None => clockById->Belt.MutableMap.String.set(key, clock)
           }
         })
