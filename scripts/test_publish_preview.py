@@ -35,6 +35,17 @@ class GateTests(unittest.TestCase):
         for key in env:
             with self.assertRaises(ValueError): event_commit({**env,key:"bad"})
         self.assertEqual(validate_declaration(Path(__file__).resolve().parents[1]/"release/preview.json"),TAG)
+    def test_declared_version_matches_locked_package_and_archive(self):
+        root = Path(__file__).resolve().parents[1]
+        package = json.loads((root / "package.json").read_text())
+        lock = json.loads((root / "package-lock.json").read_text())
+        version = package["version"]
+        self.assertEqual(TAG, f"v{version}")
+        self.assertEqual(ASSETS[0], f"{package['name']}-{version}.tgz")
+        self.assertEqual(lock["version"], version)
+        self.assertEqual(lock["packages"][""]["version"], version)
+        self.assertEqual(validate_declaration(root / "release/preview.json"), TAG)
+
     def test_partial_release_never_overwritten(self):
         class Provider:
             def get_tag(self): return {"object":{"type":"commit","sha":COMMIT}}
