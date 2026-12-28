@@ -129,3 +129,63 @@ let mandatoryCritical = (graph: Graph.t, baseline: analysis) => {
   })
   mandatory
 }
+
+
+// For any topological vertex i, a source-to-sink path avoiding i crosses
+// exactly one edge strictly spanning i (including virtual endpoint edges).
+// Its maximum possible weight is the longest prefix to that edge's source
+// plus the longest suffix from its target. Range maximum updates compute
+// every such bypass value in O((V+E) log V) time, O(V) storage.
+// For a critical vertex, making its duration zero leaves the best path
+// through that vertex at makespan-duration; compare with its best bypass.
+let zeroDurationSavings = (graph: Graph.t, baseline: analysis) => {
+  let count = baseline.rows->Array.length
+  let positions = Belt.MutableMap.String.make()
+  baseline.rows->Array.forEachWithIndex((row, i) =>
+    positions->Belt.MutableMap.String.set(row.id, i))
+  let leaves = ref(1)
+  while leaves.contents < count { leaves.contents = leaves.contents * 2 }
+  let maxima = Belt.Array.make(2 * leaves.contents, -1.0)
+  let rec update = (node, lo, hi, first, stop, value) => {
+    if first < hi && stop > lo {
+      if first <= lo && hi <= stop {
+        if value > maxima->Belt.Array.getExn(node) { maxima[node] = value }
+      } else {
+        let mid = (lo + hi) / 2
+        update(node * 2, lo, mid, first, stop, value)
+        update(node * 2 + 1, mid, hi, first, stop, value)
+      }
+    }
+  }
+  let offer = (left, right, length) => {
+    if left + 1 < right {
+      update(1, 0, leaves.contents, left + 1, right, length)
+    }
+  }
+  baseline.rows->Array.forEachWithIndex((row, i) => {
+    let node = Graph.job(graph, row.id)->Belt.Option.getExn
+    let suffix = baseline.makespan -. row.latestStart
+    if node.needs->Array.length == 0 { offer(-1, i, suffix) }
+    if Graph.dependents(graph, row.id)->Belt.Option.getExn->Array.length == 0 {
+      offer(i, count, row.earliestFinish)
+    }
+    node.needs->Array.forEach(dep => {
+      let parentIndex = positions->Belt.MutableMap.String.getExn(dep)
+      let parent = baseline.rows->Belt.Array.getExn(parentIndex)
+      offer(parentIndex, i, parent.earliestFinish +. suffix)
+    })
+  })
+  // Propagate greatest ancestor maximum to leaf positions once.
+  for i in 1 to leaves.contents - 1 {
+    let value = maxima->Belt.Array.getExn(i)
+    if value > maxima->Belt.Array.getExn(2 * i) { maxima[2 * i] = value }
+    if value > maxima->Belt.Array.getExn(2 * i + 1) { maxima[2 * i + 1] = value }
+  }
+  let savings = Belt.MutableMap.String.make()
+  baseline.rows->Array.forEachWithIndex((row, i) => {
+    let bypass = maxima->Belt.Array.getExn(leaves.contents + i)
+    let after = max(baseline.makespan -. row.duration, bypass)
+    savings->Belt.MutableMap.String.set(row.id, row.slack == 0.0 ? baseline.makespan -. after : 0.0)
+  })
+  savings
+}

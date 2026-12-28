@@ -760,8 +760,8 @@ let timingSavings = (snapshot, durations, alternatives) => decodeGraph(snapshot)
   )
 )
 
-// Screen positive-duration critical jobs on every critical path before bypassable
-// ones, then rank exact independent reductions for at most 64 screened candidates.
+// Rank every positive-duration critical job by exact structural savings;
+// materialize independent counterfactual witness paths for the best 64 or fewer.
 let timingImpact = (snapshot, durations, limit) => decodeGraph(snapshot)->Result.flatMap(graph =>
   decodeTiming(graph, durations)->Result.flatMap(((weights, missing)) =>
     if limit < 1 || limit > 64 {
@@ -771,16 +771,14 @@ let timingImpact = (snapshot, durations, limit) => decodeGraph(snapshot)->Result
     } else {
       let baseline = Timing.analyze(graph, weights)
       let mandatory = Timing.mandatoryCritical(graph, baseline)
+      let savings = Timing.zeroDurationSavings(graph, baseline)
       let candidates = baseline.rows->Array.filter(row => row.Timing.slack == 0.0 && row.duration > 0.0)
         ->Belt.SortArray.stableSortBy((left, right) => {
-          let leftRequired = mandatory->Belt.MutableMap.String.has(left.id)
-          let rightRequired = mandatory->Belt.MutableMap.String.has(right.id)
-          if leftRequired != rightRequired {
-            leftRequired ? -1 : 1
-          } else {
-            left.duration > right.duration ? -1 : left.duration < right.duration ? 1 :
-            left.id < right.id ? -1 : left.id > right.id ? 1 : 0
-          }
+          let a = savings->Belt.MutableMap.String.getExn(left.id)
+          let b = savings->Belt.MutableMap.String.getExn(right.id)
+          a > b ? -1 : a < b ? 1 :
+          left.duration > right.duration ? -1 : left.duration < right.duration ? 1 :
+          left.id < right.id ? -1 : left.id > right.id ? 1 : 0
         })
       let mandatoryCount = candidates->Array.filter(row => mandatory->Belt.MutableMap.String.has(row.id))->Array.length
       let selected = candidates->Belt.Array.slice(~offset=0, ~len=min(limit, candidates->Array.length))
@@ -791,20 +789,27 @@ let timingImpact = (snapshot, durations, limit) => decodeGraph(snapshot)->Result
         x > y ? -1 : x < y ? 1 :
         a.duration > b.duration ? -1 : a.duration < b.duration ? 1 :
         a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+      if outcomes->Array.some(((row, actual, _)) =>
+        actual != savings->Belt.MutableMap.String.getExn(row.id)
+      ) {
+        Error("timing impact: exact ranking and reconstructed witness disagree")
+      } else {
       Ok(obj([
-        ("version", JSON.Encode.int(1)), ("model", str("independent-zero-duration-structural-counterfactuals")),
-        ("baselineMakespanMs", JSON.Encode.float(baseline.makespan)),
-        ("candidateLimit", JSON.Encode.int(limit)), ("eligibleCriticalJobs", JSON.Encode.int(candidates->Array.length)),
-        ("mandatoryCriticalJobs", JSON.Encode.int(mandatoryCount)),
-        ("guaranteedZeroJobs", JSON.Encode.int(candidates->Array.length - mandatoryCount)),
-        ("evaluatedJobs", JSON.Encode.int(selected->Array.length)),
-        ("omittedJobs", JSON.Encode.int(candidates->Array.length - selected->Array.length)),
-        ("candidates", JSON.Encode.array(outcomes->Array.map(((row, saving, path)) => obj([
-          ("id", str(row.id)), ("durationMs", JSON.Encode.float(row.duration)),
-          ("potentialStructuralSavingsMs", JSON.Encode.float(saving)),
-          ("counterfactualCriticalPath", JSON.Encode.stringArray(path)),
-        ])))),
-      ]))
+          ("version", JSON.Encode.int(1)), ("model", str("independent-zero-duration-structural-counterfactuals")),
+          ("baselineMakespanMs", JSON.Encode.float(baseline.makespan)),
+          ("candidateLimit", JSON.Encode.int(limit)), ("eligibleCriticalJobs", JSON.Encode.int(candidates->Array.length)),
+          ("mandatoryCriticalJobs", JSON.Encode.int(mandatoryCount)),
+          ("guaranteedZeroJobs", JSON.Encode.int(candidates->Array.length - mandatoryCount)),
+          ("exactRankedJobs", JSON.Encode.int(candidates->Array.length)),
+          ("evaluatedJobs", JSON.Encode.int(selected->Array.length)),
+          ("omittedJobs", JSON.Encode.int(candidates->Array.length - selected->Array.length)),
+          ("candidates", JSON.Encode.array(outcomes->Array.map(((row, saving, path)) => obj([
+            ("id", str(row.id)), ("durationMs", JSON.Encode.float(row.duration)),
+            ("potentialStructuralSavingsMs", JSON.Encode.float(saving)),
+            ("counterfactualCriticalPath", JSON.Encode.stringArray(path)),
+          ])))),
+        ]))
+      }
     }
   )
 )
