@@ -24,9 +24,34 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run demo
-      - run: npm --silent run verify:pack
+      - name: Build exact reproducible package and source evidence
+        run: |
+          mkdir "$RUNNER_TEMP/runnel-verified"
+          npm --silent run verify:pack -- --output "$RUNNER_TEMP/runnel-verified/package"
+          git archive --format=tar.gz --prefix=runnel/ HEAD > "$RUNNER_TEMP/runnel-verified/source.tar.gz"
+          python3 test/source-archive.py write "$RUNNER_TEMP/runnel-verified/source.tar.gz" "$RUNNER_TEMP/runnel-verified/source-receipt.json"
+      - name: Reject inconsistent source evidence
+        run: |
+          python3 - "$RUNNER_TEMP/runnel-verified/source-receipt.json" "$RUNNER_TEMP/altered-receipt.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          receipt = json.loads(Path(sys.argv[1]).read_text())
+          receipt["members"] += 1
+          Path(sys.argv[2]).write_text(json.dumps(receipt))
+          PY
+          if python3 test/source-archive.py verify "$RUNNER_TEMP/runnel-verified/source.tar.gz" "$RUNNER_TEMP/altered-receipt.json" > "$RUNNER_TEMP/source-control.log" 2>&1; then
+            echo "Altered source evidence unexpectedly passed"
+            exit 1
+          fi
+          grep -F "source archive receipt differs from independent checkout" "$RUNNER_TEMP/source-control.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runnel-verified-${{ github.sha }}
+          path: ${{ runner.temp }}/runnel-verified
+          if-no-files-found: error
 
   installed:
+    needs: source
     name: Offline install and CLI smoke (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -42,4 +67,12 @@ jobs:
         with:
           node-version-file: .node-version
       - run: npm ci --ignore-scripts
-      - run: npm run test:package
+      - uses: actions/download-artifact@v4
+        with:
+          name: runnel-verified-${{ github.sha }}
+          path: ${{ runner.temp }}/runnel-relocated
+      - name: Independently verify source archive
+        run: |
+          test -f "$RUNNER_TEMP/runnel-relocated/source-receipt.json"
+          python3 test/source-archive.py verify "$RUNNER_TEMP/runnel-relocated/source.tar.gz" "$RUNNER_TEMP/runnel-relocated/source-receipt.json"
+      - run: npm run test:package -- --archive "$RUNNER_TEMP/runnel-relocated/package"

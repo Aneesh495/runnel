@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {gzipSync} from "node:zlib";
 import {test} from "node:test";
-import {compareArchives} from "./reproducible-pack.mjs";
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {compareArchives, verifyPackReceipt} from "./reproducible-pack.mjs";
 
 function memberTar() {
   const header = Buffer.alloc(512);
@@ -54,4 +57,30 @@ test("identical corrupted archives are not reproducibility evidence", () => {
   const missing = gzipSync(truncated);
   assert.throws(() => compareArchives(missing, missing), /truncated tar member/);
   assert.equal(compareArchives(valid, valid).size, valid.length);
+});
+
+test("detached package receipt binds the independently built bytes and exact source revision", () => {
+  const dir = mkdtempSync(join(tmpdir(), "runnel-package-receipt-"));
+  const archive = "runnel-0.2.0-preview.tgz", commit = "a".repeat(40);
+  const bytes = gzipSync(memberTar()), sha256 = createHash("sha256").update(bytes).digest("hex");
+  const receipt = {version:1, commit, archive, sha256, size:bytes.length};
+  const writeReceipt = value => writeFileSync(join(dir,"receipt.json"), JSON.stringify(value));
+  try {
+    writeFileSync(join(dir,archive),bytes);
+    writeFileSync(join(dir,"SHA256SUMS"),sha256+"  "+archive+"\n");
+    writeReceipt(receipt);
+    assert.deepEqual(verifyPackReceipt(dir,commit,archive),receipt);
+    assert.throws(()=>verifyPackReceipt(dir,"b".repeat(40),archive),/receipt does not match/);
+    for (const altered of [{...receipt,size:bytes.length+1},{...receipt,sha256:"0".repeat(64)},
+      {...receipt,version:"1"},{...receipt,extra:true}]) {
+      writeReceipt(altered);
+      assert.throws(()=>verifyPackReceipt(dir,commit,archive),/receipt does not match/);
+    }
+    writeReceipt(receipt);
+    writeFileSync(join(dir,"SHA256SUMS"),"0".repeat(64)+"  "+archive+"\n");
+    assert.throws(()=>verifyPackReceipt(dir,commit,archive),/checksum does not match/);
+    writeFileSync(join(dir,"SHA256SUMS"),sha256+"  "+archive+"\n");
+    mkdirSync(join(dir,"unexpected"));
+    assert.throws(()=>verifyPackReceipt(dir,commit,archive),/unexpected verified package/);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
 });

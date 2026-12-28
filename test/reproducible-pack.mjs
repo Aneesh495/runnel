@@ -59,6 +59,30 @@ export function compareArchives(before, after) {
   return {sha256: digest(before), size: before.length};
 }
 
+// Validate an existing, independently built archive before installing it.
+// The checkout commit comes from the caller's independent Git checkout.
+export function verifyPackReceipt(dir, expectedCommit, expectedArchive) {
+  const names = readdirSync(dir, {withFileTypes: true});
+  const expected = [expectedArchive, "SHA256SUMS", "receipt.json"].sort();
+  if (names.some(entry => !entry.isFile()) ||
+      JSON.stringify(names.map(entry => entry.name).sort()) !== JSON.stringify(expected)) {
+    throw new Error("unexpected verified package artifact members");
+  }
+  const bytes = readFileSync(join(dir, expectedArchive));
+  const receipt = JSON.parse(readFileSync(join(dir, "receipt.json"), "utf8"));
+  const actual = {version: 1, commit: expectedCommit, archive: expectedArchive,
+    ...compareArchives(bytes, bytes)};
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt) ||
+      JSON.stringify(Object.keys(receipt).sort()) !== JSON.stringify(Object.keys(actual).sort()) ||
+      Object.entries(actual).some(([key, value]) => receipt[key] !== value)) {
+    throw new Error("verified package receipt does not match checkout and archive");
+  }
+  if (readFileSync(join(dir, "SHA256SUMS"), "utf8") !== actual.sha256 + "  " + expectedArchive + "\n") {
+    throw new Error("verified package checksum does not match archive");
+  }
+  return actual;
+}
+
 function run(command, args, cwd, env = process.env) {
   const result = spawnSync(command, args, {
     cwd, env, encoding: "utf8", timeout: 90_000,

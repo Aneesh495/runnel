@@ -3,6 +3,7 @@ import {spawnSync} from "node:child_process";
 import {cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {dirname, join, relative, resolve, sep} from "node:path";
+import {verifyPackReceipt} from "./reproducible-pack.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const npm = process.env.npm_execpath;
@@ -34,7 +35,22 @@ function installedFiles(root) {
 }
 
 try {
-  const archive = packRelease();
+  const args = process.argv.slice(2);
+  let archive;
+  if (args.length) {
+    assert.equal(args.length, 2, "expected --archive DIRECTORY");
+    assert.equal(args[0], "--archive", "expected --archive DIRECTORY");
+    const artifact = resolve(args[1]);
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    archive = manifest.name + "-" + manifest.version + ".tgz";
+    const commit = run("git", ["rev-parse", "HEAD"], root).stdout.trim();
+    const receipt = verifyPackReceipt(artifact, commit, archive);
+    cpSync(join(artifact, archive), join(stage, archive), {errorOnExist: true, force: false});
+    assert.deepEqual(readFileSync(join(stage, archive)), readFileSync(join(artifact, archive)));
+    console.log("Installing exact independently built package:", receipt.commit, receipt.sha256, receipt.size);
+  } else {
+    archive = packRelease();
+  }
   const runtime = JSON.parse(npmRun(["pack", "--offline", "--ignore-scripts", "--json",
     "--pack-destination", stage], join(root, "node_modules/@rescript/runtime")))[0];
   npmRun(["install", "--offline", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund",
