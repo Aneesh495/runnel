@@ -221,12 +221,14 @@ controls, not a claim about production CI throughput.
 
 For a bounded prioritization experiment, use
 `runnel timing-impact SNAPSHOT.json DURATIONS.json LIMIT`. It screens at most
-64 positive-duration critical jobs (largest duration first, logical ID as a
-tie-break), then independently reduces each screened job to zero in the
-structural model. Results are ranked by hypothetical makespan savings, with
-explicit candidate coverage and omitted counts. Tied paths can make a
-long critical job's individual savings zero. This is neither an execution
-plan nor a ranking of jobs outside the evaluated subset.
+64 positive-duration critical jobs, prioritizing those on every longest
+source-to-sink path, then largest duration and logical ID. A single pass over
+tight zero-slack edges identifies bypassable vertices: no individual
+reduction at such a vertex can shorten the structural makespan. The report
+discloses mandatory and guaranteed-zero counts, evaluates each selected
+job at zero duration, and ranks actual hypothetical savings. The selection
+does not guarantee optimal ranking among omitted mandatory jobs. This is
+neither an execution plan nor a claim about observed runner throughput.
 
 For saved provider timestamps, use
 `runnel performance-recorded-actions LIMIT MANIFEST MAP PAGE...`.

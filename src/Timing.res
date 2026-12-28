@@ -82,3 +82,50 @@ let analyze = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>): anal
   })
   {makespan, criticalPath, rows}
 }
+
+
+// Every longest source-to-sink path uses only zero-slack vertices and tight
+// dependency edges. A vertex lies on all such paths exactly when no critical
+// edge skips over its topological index. Virtual source/sink edges account for
+// disconnected critical components. Interval differences classify all vertices
+// in one graph pass without enumerating or counting the (possibly exponential)
+// paths. This is structural timing only, not observed queue or runner behavior.
+let mandatoryCritical = (graph: Graph.t, baseline: analysis) => {
+  let count = baseline.rows->Array.length
+  let positions = Belt.MutableMap.String.make()
+  baseline.rows->Array.forEachWithIndex((row, i) =>
+    positions->Belt.MutableMap.String.set(row.id, i)
+  )
+  let delta = Belt.Array.make(count + 1, 0)
+  let skip = (left, right) => {
+    if left + 1 < right {
+      delta[left + 1] = delta[left + 1] + 1
+      delta[right] = delta[right] - 1
+    }
+  }
+  baseline.rows->Array.forEachWithIndex((row, i) => {
+    if row.slack == 0.0 {
+      let node = Graph.job(graph, row.id)->Belt.Option.getExn
+      if node.needs->Array.length == 0 { skip(-1, i) }
+      if Graph.dependents(graph, row.id)->Belt.Option.getExn->Array.length == 0 {
+        skip(i, count)
+      }
+      node.needs->Array.forEach(dep => {
+        let parentIndex = positions->Belt.MutableMap.String.getExn(dep)
+        let parent = baseline.rows->Belt.Array.getExn(parentIndex)
+        if parent.slack == 0.0 && parent.earliestFinish == row.earliestStart {
+          skip(parentIndex, i)
+        }
+      })
+    }
+  })
+  let mandatory = Belt.MutableMap.String.make()
+  let active = ref(0)
+  baseline.rows->Array.forEachWithIndex((row, i) => {
+    active.contents = active.contents + delta[i]
+    if row.slack == 0.0 && active.contents == 0 {
+      mandatory->Belt.MutableMap.String.set(row.id, true)
+    }
+  })
+  mandatory
+}
