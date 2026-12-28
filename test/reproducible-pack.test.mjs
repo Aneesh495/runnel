@@ -61,7 +61,7 @@ test("identical corrupted archives are not reproducibility evidence", () => {
 
 test("detached package receipt binds the independently built bytes and exact source revision", () => {
   const dir = mkdtempSync(join(tmpdir(), "runnel-package-receipt-"));
-  const archive = "runnel-0.2.0-preview.tgz", commit = "a".repeat(40);
+  const archive = "runnel-0.3.0-preview.tgz", commit = "a".repeat(40);
   const bytes = gzipSync(memberTar()), sha256 = createHash("sha256").update(bytes).digest("hex");
   const receipt = {version:1, commit, archive, sha256, size:bytes.length};
   const writeReceipt = value => writeFileSync(join(dir,"receipt.json"), JSON.stringify(value));

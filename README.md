@@ -129,7 +129,7 @@ example snapshots bundled with it. You no longer need the source checkout to
 run these commands:
 
 ```sh
-npm install --ignore-scripts /absolute/path/to/runnel-0.2.0-preview.tgz
+npm install --ignore-scripts /absolute/path/to/runnel-0.3.0-preview.tgz
 samples=./node_modules/runnel/examples
 ./node_modules/.bin/runnel bottlenecks "$samples/interrupted.json"
 ./node_modules/.bin/runnel trace --text "$samples/interrupted.json" archive
@@ -157,7 +157,7 @@ checkout, check the tarball against the source revision and its checksum,
 and install those exact package bytes offline. A matching filename or
 independently repacked local package is not proof about the shipped archive.
 These are reproducibility and integrity checks, not signatures.
-The previously published preview remains tied to its own tagged revision.
+Every versioned preview remains tied to its own tagged revision. The v0.2.0 preview is retained unchanged.
 
 ### Structural duration analysis
 
