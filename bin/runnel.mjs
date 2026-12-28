@@ -2,7 +2,7 @@
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import * as actions from "../src/ActionsImport.res.mjs";
-import {bottlenecks, bottlenecksText, compare, compareText, criticalPath, downstream, downstreamText, explain, explainText, trace, traceText, timingSavings, timingImpact, recordedTimeline} from "../src/Snapshot.res.mjs";
+import {bottlenecks, bottlenecksText, compare, compareText, criticalPath, criticalRoutes, downstream, downstreamText, explain, explainText, trace, traceText, timingSavings, timingImpact, recordedTimeline} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
 // from job IDs before writing into a terminal. Only report row breaks survive.
@@ -107,6 +107,7 @@ const commandGroups = [
     ["timing-impact", "SNAPSHOT.json DURATIONS.json LIMIT", "Rank bounded hypothetical zero-duration structural savings."],
     ["timing-savings", "SNAPSHOT.json DURATIONS.json ALTERNATIVES.json", "Compare independent structural duration reductions."],
     ["critical-path", "SNAPSHOT.json DURATIONS.json", "Model structural critical path from explicit durations, not recorded scheduling."],
+    ["critical-routes", "SNAPSHOT.json DURATIONS.json", "Count exact longest structural routes and per-job participation; not recorded scheduling."],
     ["compare", "[--text] BEFORE.json AFTER.json", "Show changed observations and gates between snapshots."],
   ]],
   ["Saved GitHub Actions pages", [
@@ -411,13 +412,13 @@ function main(args) {
     if (timestamps.error) return fail(timestamps.error, true);
     return print(recordedTimeline(snapshot.value, timestamps.value));
   }
-  if (command === "critical-path") {
+  if (command === "critical-path" || command === "critical-routes") {
     if (args.length !== 3 || args.slice(1).some(file => file.startsWith("-"))) return usage(command);
     const snapshot = readSnapshot(args[1]);
     if (snapshot.error) return fail(snapshot.error, true);
     const durations = readSnapshot(args[2]);
     if (durations.error) return fail(durations.error, true);
-    return print(criticalPath(snapshot.value, durations.value));
+    return print((command === "critical-routes" ? criticalRoutes : criticalPath)(snapshot.value, durations.value));
   }
   if (args[0] === "bottlenecks") {
     const jsonMode = option === "--json";
