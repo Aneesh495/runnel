@@ -194,6 +194,14 @@ speedup yield zero global gain. These are counterfactual structural results,
 not evidence that the workflow can or should be changed, and not combined
 savings when multiple alternatives are shown.
 
+`runnel timing-bundle SNAPSHOT.json DURATIONS.json ALTERNATIVES.json` applies
+all declared reductions simultaneously. It reports actual modeled combined
+savings, sum of independent savings, and their signed interaction. Parallel
+ties can make combined savings larger; a previously shorter bypass can make
+combined savings smaller. Exact before/after route counts and one combined
+witness make the changed structure inspectable. This is a structural
+counterfactual, not a recommendation or measured scheduling effect.
+
 ### Recorded timeline evidence
 
 `runnel timeline SNAPSHOT.json TIMESTAMPS.json` accepts version-one timestamp
