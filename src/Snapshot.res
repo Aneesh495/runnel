@@ -845,6 +845,75 @@ let timingImpact = (snapshot, durations, limit) => decodeGraph(snapshot)->Result
   )
 )
 
+// Simultaneous replacements use one shared structural model, not a sum
+// of independent counterfactuals. Interaction may have either sign.
+let timingBundle = (snapshot, durations, alternatives) => decodeGraph(snapshot)->Result.flatMap(graph =>
+  decodeTiming(graph, durations)->Result.flatMap(((weights, missing)) =>
+    if missing->Array.length > 0 {
+      Error("timing bundle needs complete duration evidence")
+    } else {
+      switch strictObject(alternatives, "alternatives", ["version", "jobs"]) {
+      | Error(message) => Error(message)
+      | Ok(root) => switch (field(root, "version", JSON.Decode.float), field(root, "jobs", JSON.Decode.array)) {
+        | (Some(version), Some(rows)) if version == 1.0 && rows->Array.length > 0 && rows->Array.length <= 64 =>
+          rows->mapIndexed(decodeDuration)->Result.flatMap(changes => {
+            let revised = Belt.MutableMap.String.make()
+            weights->Belt.MutableMap.String.forEach((id, ms) => revised->Belt.MutableMap.String.set(id, ms))
+            let seen = Belt.MutableSet.String.make()
+            let problem = ref(None)
+            changes->Array.forEach(((id, ms)) => {
+              if problem.contents == None {
+                switch weights->Belt.MutableMap.String.get(id) {
+                | None => problem.contents = Some("alternative: unknown job " ++ quote(id))
+                | Some(previous) =>
+                  if seen->Belt.MutableSet.String.has(id) {
+                    problem.contents = Some("alternative: duplicate job " ++ quote(id))
+                  } else if ms > previous {
+                    problem.contents = Some("alternative: replacement duration exceeds baseline for " ++ quote(id))
+                  } else {
+                    seen->Belt.MutableSet.String.add(id)
+                    revised->Belt.MutableMap.String.set(id, ms)
+                  }
+                }
+              }
+            })
+            switch problem.contents {
+            | Some(message) => Error(message)
+            | None =>
+              let baseline = Timing.analyze(graph, weights)
+              let combined = Timing.analyze(graph, revised)
+              let beforeRoutes = Timing.criticalRouteCensus(graph, baseline)
+              let afterRoutes = Timing.criticalRouteCensus(graph, combined)
+              let independentTotal = ref(0.0)
+              let independent = changes->Array.map(((id, ms)) => {
+                let (span, _) = Timing.counterfactual(graph, weights, id, ms)
+                let saving = baseline.makespan -. span
+                independentTotal.contents = independentTotal.contents +. saving
+                obj([("id", str(id)), ("replacementDurationMs", JSON.Encode.float(ms)),
+                  ("independentSavingsMs", JSON.Encode.float(saving))])
+              })
+              let saving = baseline.makespan -. combined.makespan
+              Ok(obj([
+                ("version", JSON.Encode.int(1)), ("model", str("simultaneous-structural-duration-reductions")),
+                ("baselineMakespanMs", JSON.Encode.float(baseline.makespan)),
+                ("combinedMakespanMs", JSON.Encode.float(combined.makespan)),
+                ("combinedSavingsMs", JSON.Encode.float(saving)),
+                ("sumIndependentSavingsMs", JSON.Encode.float(independentTotal.contents)),
+                ("interactionMs", JSON.Encode.float(saving -. independentTotal.contents)),
+                ("baselineCriticalRouteCount", str(BigInt.toString(beforeRoutes.total))),
+                ("combinedCriticalRouteCount", str(BigInt.toString(afterRoutes.total))),
+                ("combinedCriticalPath", JSON.Encode.stringArray(combined.criticalPath)),
+                ("individual", JSON.Encode.array(independent)),
+              ]))
+            }
+          })
+        | _ => Error("alternatives: expected version 1 and 1 to 64 jobs")
+        }
+      }
+    }
+  )
+)
+
 let decodeTimestamp = (row, key, path) =>
   switch Dict.get(row, key) {
   | Some(value) if JSON.stringify(value) == "null" => Ok(None)

@@ -133,6 +133,8 @@ try {
     jobs:[{id:"macos",durationMs:2}]}));
   const savings = JSON.parse(cli("timing-savings", "snapshot.json", "durations.json", "alternative.json"));
   assert.equal(savings.alternatives[0].savingsMs,3);
+  const bundle=JSON.parse(cli("timing-bundle","snapshot.json","durations.json","alternative.json"));
+  assert.equal(bundle.combinedSavingsMs,3);assert.equal(bundle.interactionMs,0);
   const timingImpactReport=JSON.parse(cli("timing-impact","snapshot.json","durations.json","64"));
   assert.deepEqual(timingImpactReport.candidates.map(x=>[x.id,x.potentialStructuralSavingsMs]),[["macos",3]]);
   writeFileSync(join(stage,"timestamps.json"), JSON.stringify({version:1,

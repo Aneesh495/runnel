@@ -53,3 +53,6 @@ let timingImpact: (JSON.t, JSON.t, int) => result<JSON.t, string>
 
 /** Exact decimal critical route multiplicity and participation; missing duration evidence remains incomplete. */
 let criticalRoutes: (JSON.t, JSON.t) => result<JSON.t, string>
+
+/** Simultaneous explicit duration reductions, independent and combined savings and exact critical route counts. */
+let timingBundle: (JSON.t, JSON.t, JSON.t) => result<JSON.t, string>
