@@ -151,6 +151,12 @@ try {
   assert.equal(savings.alternatives[0].savingsMs,3);
   const bundle=JSON.parse(cli("timing-bundle","snapshot.json","durations.json","alternative.json"));
   assert.equal(bundle.combinedSavingsMs,3);assert.equal(bundle.interactionMs,0);
+  writeFileSync(join(stage,"budget.json"), JSON.stringify({version:1,budget:2,
+    offers:[{id:"linux",durationMs:1,cost:1},{id:"macos",durationMs:2,cost:2}]}));
+  const budget=JSON.parse(cli("timing-budget","snapshot.json","durations.json","budget.json"));
+  assert.equal(budget.optimalMakespanMs,5);
+  assert.equal(budget.cost,2);assert.deepEqual(budget.selected,["macos"]);
+  assert.equal(budget.feasiblePortfolios,3);
   const timingImpactReport=JSON.parse(cli("timing-impact","snapshot.json","durations.json","64"));
   assert.deepEqual(timingImpactReport.candidates.map(x=>[x.id,x.potentialStructuralSavingsMs]),[["macos",3]]);
   writeFileSync(join(stage,"timestamps.json"), JSON.stringify({version:1,

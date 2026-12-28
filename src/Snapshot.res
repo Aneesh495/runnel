@@ -996,3 +996,80 @@ let recordedTimeline = (snapshot, timing) => decodeGraph(snapshot)->Result.flatM
     }
   }
 })
+
+
+let decodeBudgetOffer = (value, index): result<Timing.purchase, string> => {
+  let path = indexedPath("budget.offers", index)
+  switch strictObject(value, path, ["id", "durationMs", "cost"]) {
+  | Error(message) => Error(message)
+  | Ok(row) =>
+    switch (field(row, "id", JSON.Decode.string), field(row, "durationMs", JSON.Decode.float), field(row, "cost", JSON.Decode.float)) {
+    | (Some(id), Some(ms), Some(cost)) if id != "" && timingSafeInteger(ms) && ms >= 0.0 && ms <= 1000000000.0 &&
+        timingSafeInteger(cost) && cost >= 0.0 && cost <= 1000000.0 =>
+      Ok({id, replacement: ms, cost})
+    | _ => Error(path ++ ": expected nonempty id, integer durationMs 0..1000000000, integer cost 0..1000000")
+    }
+  }
+}
+
+let timingBudget = (snapshot, durations, request) => decodeGraph(snapshot)->Result.flatMap(graph =>
+  decodeTiming(graph, durations)->Result.flatMap(((weights, missing)) => {
+    let ids = Graph.order(graph)
+    let edges = ref(0)
+    ids->Array.forEach(id => {
+      let job = Graph.job(graph, id)->Belt.Option.getExn
+      edges.contents = edges.contents + (job.needs->Array.length)
+    })
+    if missing->Array.length > 0 {
+      Error("timing budget needs complete duration evidence")
+    } else if ids->Array.length > 128 || edges.contents > 1024 {
+      Error("timing budget: graph exceeds 128 jobs or 1024 dependencies")
+    } else {
+      switch strictObject(request, "budget", ["version", "budget", "offers"]) {
+      | Error(message) => Error(message)
+      | Ok(root) => switch (field(root, "version", JSON.Decode.float), field(root, "budget", JSON.Decode.float), field(root, "offers", JSON.Decode.array)) {
+        | (Some(version), Some(budget), Some(rows)) if version == 1.0 && timingSafeInteger(budget) && budget >= 0.0 &&
+            budget <= 12000000.0 && rows->Array.length <= 12 =>
+          rows->mapIndexed(decodeBudgetOffer)->Result.flatMap(offers => {
+            let seen = Belt.MutableSet.String.make()
+            let problem = ref(None)
+            offers->Array.forEach((offer: Timing.purchase) => {
+              if problem.contents == None {
+                switch weights->Belt.MutableMap.String.get(offer.id) {
+                | None => problem.contents = Some("budget: unknown job " ++ quote(offer.id))
+                | Some(previous) =>
+                  if seen->Belt.MutableSet.String.has(offer.id) {
+                    problem.contents = Some("budget: duplicate job " ++ quote(offer.id))
+                  } else if offer.replacement > previous {
+                    problem.contents = Some("budget: replacement duration exceeds baseline for " ++ quote(offer.id))
+                  } else {
+                    seen->Belt.MutableSet.String.add(offer.id)
+                  }
+                }
+              }
+            })
+            switch problem.contents {
+            | Some(message) => Error(message)
+            | None =>
+              let result = Timing.optimizeBudget(graph, weights, offers, budget)
+              Ok(obj([
+                ("version", JSON.Encode.int(1)),
+                ("model", str("bounded-structural-acceleration-portfolio")),
+                ("budget", JSON.Encode.float(budget)),
+                ("baselineMakespanMs", JSON.Encode.float(result.baselineMakespan)),
+                ("optimalMakespanMs", JSON.Encode.float(result.best.makespan)),
+                ("savingsMs", JSON.Encode.float(result.baselineMakespan -. result.best.makespan)),
+                ("cost", JSON.Encode.float(result.best.cost)),
+                ("selected", JSON.Encode.stringArray(result.best.selected)),
+                ("criticalPath", JSON.Encode.stringArray(result.best.criticalPath)),
+                ("feasiblePortfolios", JSON.Encode.int(result.feasible)),
+                ("cooptimalPortfolios", JSON.Encode.int(result.optimal)),
+              ]))
+            }
+          })
+        | _ => Error("budget: expected version 1, integer budget 0..12000000, at most 12 offers")
+        }
+      }
+    }
+  })
+)

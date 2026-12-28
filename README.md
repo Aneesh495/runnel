@@ -208,6 +208,21 @@ combined savings smaller. Exact before/after route counts and one combined
 witness make the changed structure inspectable. This is a structural
 counterfactual, not a recommendation or measured scheduling effect.
 
+### Budgeted acceleration portfolios
+
+`runnel timing-budget SNAPSHOT.json DURATIONS.json BUDGET.json` considers
+all feasible subsets of at most 12 explicitly priced, unique job reductions.
+The budget receipt is `{"version":1,"budget":3,"offers":[{"id":"build","durationMs":100,"cost":2}]}`.
+All amounts are caller-declared nonnegative integers; costs use abstract
+units, not measured money or time. The exact native objective minimizes
+structural makespan, then total cost; among equal solutions the deterministic
+sorted-ID membership order excludes before including. It reports the chosen
+subset, exact cost, a longest-path witness, feasible subset count and count of
+portfolios tied on both objectives. Empty offers and zero budget are allowed.
+Graph limit: 128 jobs and 1,024 dependencies. It requires complete duration
+evidence and never estimates omitted timings. This is offline structural
+analysis, not an instruction to modify a workflow or a forecast of live CI.
+
 ### Recorded timeline evidence
 
 `runnel timeline SNAPSHOT.json TIMESTAMPS.json` accepts version-one timestamp
