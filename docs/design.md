@@ -138,3 +138,21 @@ checks the digest-bound commit receipt, and compares the pack against a
 separate publish-job checkout. Only a verified push to the owned main
 branch can publish. A pre-existing conflicting tag or incomplete release
 is never overwritten. Verify the checksum before installing the tarball.
+
+### Measure structural sensitivity report scaling
+
+Independent duration alternatives retain complete witness paths and critical-set
+changes. Their shared baseline critical set is indexed once; each alternative
+indexes its own critical set. Filtering the original topological arrays keeps
+reported ordering unchanged and replaces pairwise membership scans with
+ordered-set lookups.
+
+From two independently built checkouts, run the benchmark from the newer one:
+```sh
+node scripts/benchmark-timing-savings.mjs /path/to/old/src/Snapshot.res.mjs
+```
+The synthetic joined-stage inputs grow from 576 to 4,608 jobs and use 32
+alternatives. The benchmark alternates evaluation order, records three raw
+wall-clock samples per implementation and verifies equality of the entire
+report on every comparison. It is not a timing test of GitHub's actual runners
+or a guarantee of a particular acceleration on other workloads.

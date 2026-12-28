@@ -1,0 +1,48 @@
+// Run from two separately built, exact source checkouts. The first argument
+// is the baseline's compiled Snapshot module; the second is optional and
+// defaults to this checkout. All reported wall times are host-specific.
+import {performance} from "node:perf_hooks";
+import {pathToFileURL} from "node:url";
+import {resolve} from "node:path";
+import assert from "node:assert/strict";
+
+if(process.argv.length<3||process.argv.length>4){
+ console.error("usage: node scripts/benchmark-timing-savings.mjs BASELINE_SNAPSHOT_MJS [CANDIDATE_SNAPSHOT_MJS]");
+ process.exit(2);
+}
+const before=(await import(pathToFileURL(resolve(process.argv[2])))).timingSavings;
+const after=(await import(process.argv[3]?pathToFileURL(resolve(process.argv[3])):new URL("../src/Snapshot.res.mjs",import.meta.url))).timingSavings;
+function run(impl,s,d,a){
+ const start=performance.now(), result=impl(s,d,a);
+ assert.equal(result.TAG,"Ok",result._0);
+ return [performance.now()-start,result];
+}
+function inputs(n){
+ const jobs=[],durations=[],alternatives=[];let prior=[];
+ for(let i=0;i<n;i++){
+  const prefix="s"+String(i).padStart(5,"0");
+  const ids=i%8===0?[prefix+"a",prefix+"b"]:[prefix+"a"];
+  for(const [k,id] of ids.entries()){
+   jobs.push({id,needs:prior,condition:"all-succeeded",observation:"unknown"});
+   durations.push({id,durationMs:4+k});
+  }
+  if(i%8===0&&alternatives.length<32)alternatives.push({id:ids.at(-1),durationMs:0});
+  prior=ids;
+ }
+ return [{version:1,jobs},{version:1,jobs:durations},{version:1,jobs:alternatives}];
+}
+const median=list=>[...list].sort((a,b)=>a-b)[Math.floor(list.length/2)];
+const warm=inputs(96);run(before,...warm);run(after,...warm);
+for(const n of [512,1024,2048,4096]){
+ const args=inputs(n),baselineMs=[],candidateMs=[];
+ for(let i=0;i<3;i++){
+  let x,y;
+  if(i%2===0){x=run(before,...args);y=run(after,...args);}
+  else{y=run(after,...args);x=run(before,...args);}
+  assert.deepEqual(x[1],y[1]); // Full witness and critical-set output equality.
+  baselineMs.push(x[0]);candidateMs.push(y[0]);
+ }
+ console.log(JSON.stringify({stages:n,jobs:args[0].jobs.length,alternatives:args[2].jobs.length,
+  baselineMs,candidateMs,baselineMedian:median(baselineMs),candidateMedian:median(candidateMs),
+  outputEqual:true}));
+}
