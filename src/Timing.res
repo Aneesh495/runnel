@@ -99,8 +99,8 @@ let mandatoryCritical = (graph: Graph.t, baseline: analysis) => {
   let delta = Belt.Array.make(count + 1, 0)
   let skip = (left, right) => {
     if left + 1 < right {
-      delta[left + 1] = delta[left + 1] + 1
-      delta[right] = delta[right] - 1
+      delta[left + 1] = delta->Belt.Array.getExn(left + 1) + 1
+      delta[right] = delta->Belt.Array.getExn(right) - 1
     }
   }
   baseline.rows->Array.forEachWithIndex((row, i) => {
@@ -122,7 +122,7 @@ let mandatoryCritical = (graph: Graph.t, baseline: analysis) => {
   let mandatory = Belt.MutableMap.String.make()
   let active = ref(0)
   baseline.rows->Array.forEachWithIndex((row, i) => {
-    active.contents = active.contents + delta[i]
+    active.contents = active.contents + delta->Belt.Array.getExn(i)
     if row.slack == 0.0 && active.contents == 0 {
       mandatory->Belt.MutableMap.String.set(row.id, true)
     }
