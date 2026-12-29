@@ -129,7 +129,7 @@ example snapshots bundled with it. You no longer need the source checkout to
 run these commands:
 
 ```sh
-npm install --ignore-scripts /absolute/path/to/runnel-0.3.0-preview.tgz
+npm install --ignore-scripts /absolute/path/to/runnel-0.4.0-preview.tgz
 samples=./node_modules/runnel/examples
 ./node_modules/.bin/runnel bottlenecks "$samples/interrupted.json"
 ./node_modules/.bin/runnel trace --text "$samples/interrupted.json" archive
@@ -157,7 +157,7 @@ checkout, check the tarball against the source revision and its checksum,
 and install those exact package bytes offline. A matching filename or
 independently repacked local package is not proof about the shipped archive.
 These are reproducibility and integrity checks, not signatures.
-Every versioned preview remains tied to its own tagged revision. The v0.2.0 preview is retained unchanged.
+Every versioned preview remains tied to its own tagged revision. The v0.2.0 and v0.3.0 previews are retained unchanged.
 
 ### Structural duration analysis
 
@@ -339,3 +339,29 @@ candidate limit and the full native analytical result. A source, setting,
 or result change invalidates the receipt; paths are always provided
 explicitly, never loaded from receipt fields. This provides offline integrity
 and reproducibility, not proof of provider authenticity or a digital signature.
+
+### Budget frontiers from reviewed saved Actions captures
+
+The existing Loadline release capture contains two serial eligible observed
+intervals, 74s and 12s. Its modeled structure is 86s, while its actual observed
+span is 89s. A hypothetical offer to reduce verify-linux to 50s for cost 3
+and publish to 6s for cost 1 gives these exact structural points:
+
+| Cost | Modeled milliseconds | Selected offer IDs |
+| ---: | ---: | --- |
+| 0 | 86000 | none |
+| 1 | 80000 | publish |
+| 3 | 62000 | verify-linux |
+| 4 | 56000 | publish, verify-linux |
+
+```sh
+runnel record-actions 51784095352 1 examples/actions/loadline-release/map.json examples/actions/loadline-release/jobs.json > capture.json
+printf '%s\n' '{"version":1,"budget":4,"offers":[{"id":"verify-linux","durationMs":50000,"cost":3},{"id":"publish","durationMs":6000,"cost":1}]}' > budget.json
+runnel record-frontier budget.json capture.json examples/actions/loadline-release/map.json examples/actions/loadline-release/jobs.json > frontier.json
+runnel verify-frontier budget.json frontier.json capture.json examples/actions/loadline-release/map.json examples/actions/loadline-release/jobs.json
+```
+
+The source capture and explicit budget bytes are digest-bound; the host verifies
+canonical receipt bytes by recomputing the ReScript report. Incomplete eligible
+intervals, including skipped jobs, fail closed rather than becoming free work.
+These are hypothetical structural savings, not observed speedups or live CI changes.

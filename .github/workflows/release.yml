@@ -62,7 +62,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           npm ci --ignore-scripts
           npm --silent run verify:pack -- --output "$RUNNER_TEMP/rebuilt"
-          for f in runnel-0.3.0-preview.tgz SHA256SUMS receipt.json; do
+          for f in runnel-0.4.0-preview.tgz SHA256SUMS receipt.json; do
             cmp "$RUNNER_TEMP/verified/$f" "$RUNNER_TEMP/rebuilt/$f"
           done
       - name: Publish and read back verified preview assets

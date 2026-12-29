@@ -187,6 +187,30 @@ try {
   assert.equal(savedRoutes.routes.criticalRouteCount,"1");
   assert.equal(savedRoutes.routes.makespanMs,86000);
   assert.ok(savedRoutes.routes.jobs.every(x=>x.mandatory));
+  // The reviewed public Loadline release capture has two serial, eligible
+  // job intervals of 74s and 12s. Offers are explicitly hypothetical.
+  const releaseBudget={version:1,budget:4,offers:[
+    {id:"verify-linux",durationMs:50000,cost:3},{id:"publish",durationMs:6000,cost:1}]};
+  writeFileSync(join(stage,"release-budget.json"),JSON.stringify(releaseBudget));
+  const frontierBytes=cli("record-frontier","release-budget.json","release-manifest.json",...releaseCapture);
+  const captured=JSON.parse(frontierBytes);
+  assert.equal(captured.report.frontier.baselineMakespanMs,86000);
+  assert.equal(captured.report.evidence.timeline.observedSpanMs,89000);
+  assert.equal(captured.report.source_manifest.run_id,51784095352);
+  assert.deepEqual(captured.report.frontier.points.map(p=>[p.cost,p.makespanMs,p.selected]),[
+    [0,86000,[]],[1,80000,["publish"]],[3,62000,["verify-linux"]],[4,56000,["publish","verify-linux"]]
+  ]);
+  assert.equal(captured.report.frontier.feasiblePortfolios,4);
+  assert.equal(cli("record-frontier","release-budget.json","release-manifest.json",...releaseCapture),frontierBytes);
+  writeFileSync(join(stage,"captured-frontier.json"),frontierBytes);
+  assert.equal(JSON.parse(cli("verify-frontier","release-budget.json","captured-frontier.json","release-manifest.json",...releaseCapture)).verified,true);
+  writeFileSync(join(stage,"captured-frontier.json"),frontierBytes+" ");
+  assert.equal(run(exe,[...prefix,"verify-frontier","release-budget.json","captured-frontier.json","release-manifest.json",...releaseCapture],stage,2).stdout,"");
+  writeFileSync(join(stage,"captured-frontier.json"),frontierBytes);
+  writeFileSync(join(stage,"release-budget.json"),JSON.stringify(releaseBudget)+" ");
+  assert.equal(run(exe,[...prefix,"verify-frontier","release-budget.json","captured-frontier.json","release-manifest.json",...releaseCapture],stage,2).stdout,"");
+  writeFileSync(join(stage,"release-budget.json"),JSON.stringify(releaseBudget));
+  console.log("Installed captured frontier: recorded 86s structural / 89s observed; four exact hypothetical budget points, two changed receipts rejected.");
   const performanceReceipt=cli("record-performance","64","release-manifest.json",...releaseCapture);
   writeFileSync(join(stage,"derived-receipt.json"),performanceReceipt);
   const checked=JSON.parse(cli("verify-performance","64","derived-receipt.json","release-manifest.json",...releaseCapture));
@@ -327,6 +351,9 @@ try {
     [[150970654792, "failure"], [150971071655, "skipped"]]);
   assert.equal(inventory.declared_attempt, inventory.observed_attempt);
   writeFileSync(join(stage, "grid-manifest.json"), cli("record-actions", "49079369000", "1", ...grid));
+  writeFileSync(join(stage,"grid-budget.json"),JSON.stringify({version:1,budget:0,offers:[]}));
+  const excludedFrontier=run(exe,[...prefix,"record-frontier","grid-budget.json","grid-manifest.json",...grid],stage,2);
+  assert.equal(excludedFrontier.stdout,"");assert.match(excludedFrontier.stderr,/complete eligible duration evidence/);
   const gridSnapshot = cli("import-recorded-actions", "grid-manifest.json", ...grid);
   writeFileSync(join(stage, "grid-snapshot.json"), gridSnapshot);
   assert.equal(cli("explain-recorded-actions", "grid-manifest.json", ...grid),
