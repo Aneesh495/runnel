@@ -41,6 +41,10 @@ test("native budget subset choices match independent literal path enumeration",(
   const actual=ok(jobs,base,budget,offers);
   assert.deepEqual([actual.optimalMakespanMs,actual.cost,actual.selected],[best.makespan,best.cost,best.selected]);
   assert.equal(actual.feasiblePortfolios,count);assert.equal(actual.cooptimalPortfolios,optimal);
+  const w=actual.searchWork;
+  assert.equal(w.evaluatedPortfolios+w.prunedPortfolios,count);
+  assert.equal(w.leafModelEvaluations+w.leafMemoHits,w.evaluatedPortfolios);
+  assert.equal(w.modelEvaluations,1+w.boundModelEvaluations+w.leafModelEvaluations);
   assert.equal(actual.criticalPath.reduce((sum,id)=>sum+best.revised[id],0),best.makespan);
   comparisons++;
  }
@@ -55,4 +59,28 @@ test("bounded budget inputs fail closed and empty offers are valid",()=>{
  const empty=ok(jobs,base,0,[]);assert.equal(empty.optimalMakespanMs,3);assert.equal(empty.feasiblePortfolios,1);
  const many=Array.from({length:13},(_,i)=>job("n"+i)),values=Object.fromEntries(many.map(j=>[j.id,1]));
  assert.equal(solve(many,values,13,many.map(j=>({id:j.id,durationMs:0,cost:1}))).TAG,"Error");
+});
+
+test("strict bound and witness memo retain exact tied and pruned counts",()=>{
+ const jobs=Array.from({length:12},(_,i)=>job("n"+String(i).padStart(2,"0")));
+ const base=Object.fromEntries(jobs.map(j=>[j.id,100]));
+ const costly=jobs.map(j=>({id:j.id,durationMs:100,cost:1}));
+ const a=ok(jobs,base,12,costly),w=a.searchWork;
+ assert.equal(a.feasiblePortfolios,4096);assert.equal(a.cooptimalPortfolios,1);
+ assert.deepEqual(a.selected,[]);
+ assert.equal(w.evaluatedPortfolios,4);assert.equal(w.prunedPortfolios,4092);
+ assert.equal(w.modelEvaluations,2);assert.equal(w.leafMemoHits,4);
+ assert.ok(w.boundMemoHits>0);assert.ok(w.countMemoStates>0);
+ const free=ok(jobs,base,0,costly.map(x=>({...x,cost:0}))),dw=free.searchWork;
+ assert.equal(free.feasiblePortfolios,4096);assert.equal(free.cooptimalPortfolios,4096);
+ assert.deepEqual(free.selected,[]);
+ assert.equal(dw.evaluatedPortfolios,4096);assert.equal(dw.prunedPortfolios,0);
+ assert.equal(dw.leafMemoHits,4096);assert.equal(dw.modelEvaluations,2);
+ // Equal makespan and cost must not be pruned; zero-cost effective offers
+ // can have different witnesses, and multiple co-optimal selections count.
+ const tied=ok([job("a"),job("b"),job("c")],{a:10,b:10,c:20},0,
+ [{id:"a",durationMs:1,cost:0},{id:"b",durationMs:2,cost:0}]);
+ assert.equal(tied.cooptimalPortfolios,4);assert.deepEqual(tied.selected,[]);
+ assert.equal(tied.searchWork.evaluatedPortfolios+tied.searchWork.prunedPortfolios,4);
+ console.log("Budget proof accounting: 4096 feasible, 4092 strict-pruned, 4 evaluated; all 4096 equal free leaves retained, exactly 2 forward evaluations each.");
 });

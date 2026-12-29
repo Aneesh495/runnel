@@ -1064,6 +1064,17 @@ let timingBudget = (snapshot, durations, request) => decodeGraph(snapshot)->Resu
                 ("criticalPath", JSON.Encode.stringArray(result.best.criticalPath)),
                 ("feasiblePortfolios", JSON.Encode.int(result.feasible)),
                 ("cooptimalPortfolios", JSON.Encode.int(result.optimal)),
+                ("searchWork", obj([
+                  ("visitedNodes", JSON.Encode.int(result.work.visited)),
+                  ("evaluatedPortfolios", JSON.Encode.int(result.work.evaluated)),
+                  ("prunedPortfolios", JSON.Encode.int(result.work.pruned)),
+                  ("boundModelEvaluations", JSON.Encode.int(result.work.boundEvaluations)),
+                  ("boundMemoHits", JSON.Encode.int(result.work.boundMemoHits)),
+                  ("leafModelEvaluations", JSON.Encode.int(result.work.leafEvaluations)),
+                  ("leafMemoHits", JSON.Encode.int(result.work.leafMemoHits)),
+                  ("countMemoStates", JSON.Encode.int(result.work.countMemoStates)),
+                  ("modelEvaluations", JSON.Encode.int(1 + result.work.boundEvaluations + result.work.leafEvaluations)),
+                ])),
               ]))
             }
           })
