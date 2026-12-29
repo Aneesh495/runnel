@@ -2,7 +2,7 @@
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import * as actions from "../src/ActionsImport.res.mjs";
-import {bottlenecks, bottlenecksText, compare, compareText, criticalPath, criticalRoutes, downstream, downstreamText, explain, explainText, trace, traceText, timingSavings, timingBundle, timingBudget, timingImpact, recordedTimeline} from "../src/Snapshot.res.mjs";
+import {bottlenecks, bottlenecksText, compare, compareText, criticalPath, criticalRoutes, downstream, downstreamText, explain, explainText, trace, traceText, timingSavings, timingBundle, timingBudget, timingFrontier, verifyTimingFrontier, timingImpact, recordedTimeline} from "../src/Snapshot.res.mjs";
 
 // Quotes are added by ReScript. Escape any remaining nonprinting characters
 // from job IDs before writing into a terminal. Only report row breaks survive.
@@ -106,6 +106,8 @@ const commandGroups = [
     ["timeline", "SNAPSHOT.json TIMESTAMPS.json", "Reconstruct explicitly recorded timing evidence and overlap."],
     ["timing-impact", "SNAPSHOT.json DURATIONS.json LIMIT", "Rank bounded hypothetical zero-duration structural savings."],
     ["timing-budget", "SNAPSHOT.json DURATIONS.json BUDGET.json", "Find the exact bounded acceleration portfolio."],
+    ["timing-frontier", "SNAPSHOT.json DURATIONS.json BUDGET.json", "Compute the exact nondominated cost-response curve."],
+    ["timing-frontier-verify", "SNAPSHOT.json DURATIONS.json BUDGET.json RECEIPT.json", "Recompute and verify a canonical frontier receipt."],
     ["timing-bundle", "SNAPSHOT.json DURATIONS.json ALTERNATIVES.json", "Model simultaneous duration reductions and interactions."],
     ["timing-savings", "SNAPSHOT.json DURATIONS.json ALTERNATIVES.json", "Compare independent structural duration reductions."],
     ["critical-path", "SNAPSHOT.json DURATIONS.json", "Model structural critical path from explicit durations, not recorded scheduling."],
@@ -409,11 +411,17 @@ function main(args) {
     for (const input of [snapshot,durations]) if (input.error) return fail(input.error,true);
     return print(timingImpact(snapshot.value,durations.value,limit));
   }
-  if (command === "timing-budget") {
+  if (command === "timing-budget" || command === "timing-frontier") {
     if (args.length !== 4 || args.slice(1).some(file => file.startsWith("-"))) return usage(command);
     const [snapshot, durations, budget] = args.slice(1).map(file => readSnapshot(file));
     for (const input of [snapshot, durations, budget]) if (input.error) return fail(input.error, true);
-    return print(timingBudget(snapshot.value, durations.value, budget.value));
+    return print((command === "timing-frontier" ? timingFrontier : timingBudget)(snapshot.value, durations.value, budget.value));
+  }
+  if (command === "timing-frontier-verify") {
+    if (args.length !== 5 || args.slice(1).some(file => file.startsWith("-"))) return usage(command);
+    const [snapshot, durations, budget, receipt] = args.slice(1).map(file => readSnapshot(file));
+    for (const input of [snapshot, durations, budget, receipt]) if (input.error) return fail(input.error, true);
+    return print(verifyTimingFrontier(snapshot.value, durations.value, budget.value, receipt.value));
   }
   if (command === "timing-savings" || command === "timing-bundle") {
     if (args.length !== 4 || args.slice(1).some(file => file.startsWith("-"))) return usage(command);

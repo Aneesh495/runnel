@@ -162,6 +162,12 @@ try {
     budget.searchWork.evaluatedPortfolios);
   assert.equal(budget.searchWork.modelEvaluations,
     1+budget.searchWork.boundModelEvaluations+budget.searchWork.leafModelEvaluations);
+  const frontierReport=JSON.parse(cli("timing-frontier","snapshot.json","durations.json","budget.json"));
+  assert.equal(frontierReport.points.at(-1).makespanMs,budget.optimalMakespanMs);
+  assert.deepEqual(frontierReport.points.at(-1).selected,budget.selected);
+  writeFileSync(join(stage,"frontier.json"), JSON.stringify(frontierReport));
+  const receiptCheck=JSON.parse(cli("timing-frontier-verify","snapshot.json","durations.json","budget.json","frontier.json"));
+  assert.equal(receiptCheck.verified,true);
   const timingImpactReport=JSON.parse(cli("timing-impact","snapshot.json","durations.json","64"));
   assert.deepEqual(timingImpactReport.candidates.map(x=>[x.id,x.potentialStructuralSavingsMs]),[["macos",3]]);
   writeFileSync(join(stage,"timestamps.json"), JSON.stringify({version:1,

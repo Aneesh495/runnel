@@ -233,6 +233,24 @@ forward pass. These are structural counts, not measured latency. A dense
 case may cost more than enumeration, and a fully tied case cannot discard
 equal optima even when cached model witnesses eliminate repeated graph
 analysis. Empty offers and zero budget are allowed.
+
+Use `runnel timing-frontier SNAPSHOT.json DURATIONS.json BUDGET.json` to calculate the
+whole nondominated cost-response curve up to the same maximum budget. Each
+point has the cheapest cost at which that makespan is attainable, its canonical
+exclusion-first portfolio, critical path and exact co-optimal count at that
+cost. Strictly dominated points are absent. There is one bounded enumeration
+of all affordable subsets, with effective-duration witness memoization; the
+receipt reports feasible leaves, model evaluations and memo hits separately.
+
+Save stdout to a receipt file and run
+`runnel timing-frontier-verify SNAPSHOT.json DURATIONS.json BUDGET.json RECEIPT.json`.
+The verifier recomputes the canonical ordered JSON from all normalized graph,
+duration and offer inputs and rejects altered claims, mismatched inputs or
+extra fields. This is an offline, exact bounded structural proof, not a
+cryptographic attestation or actual workflow-cost forecast. The single-budget
+command retains its faster branch-and-bound path; the full curve necessarily
+considers more feasible alternatives.
+
 Graph limit: 128 jobs and 1,024 dependencies. It requires complete duration
 evidence and never estimates omitted timings. This is offline structural
 analysis, not an instruction to modify a workflow or a forecast of live CI.
