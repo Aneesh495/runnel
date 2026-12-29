@@ -59,3 +59,9 @@ let timingBundle: (JSON.t, JSON.t, JSON.t) => result<JSON.t, string>
 
 /** Exact bounded minimum-makespan acceleration subset under an explicit integer cost budget. */
 let timingBudget: (JSON.t, JSON.t, JSON.t) => result<JSON.t, string>
+
+/** Canonical exact nondominated cost-response points under the structural budget. */
+let timingFrontier: (JSON.t, JSON.t, JSON.t) => result<JSON.t, string>
+
+/** Recompute and compare a canonical native budget-frontier receipt. */
+let verifyTimingFrontier: (JSON.t, JSON.t, JSON.t, JSON.t) => result<JSON.t, string>
