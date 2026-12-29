@@ -39,3 +39,6 @@ let recordedPerformance: (JSON.t, array<JSON.t>, option<float>, int) => result<J
 
 /** Exact structural critical-route census from eligible intervals in a validated saved capture. */
 let recordedCriticalRoutes: (JSON.t, array<JSON.t>, option<float>) => result<JSON.t, string>
+
+/** Exact native cost-response analysis from fully eligible saved provider durations. */
+let recordedBudgetFrontier: (JSON.t, array<JSON.t>, option<float>, JSON.t) => result<JSON.t, string>

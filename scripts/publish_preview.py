@@ -13,11 +13,11 @@ import tempfile
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-TAG = "v0.3.0-preview"
-TITLE = "Runnel v0.3.0-preview"
+TAG = "v0.4.0-preview"
+TITLE = "Runnel v0.4.0-preview"
 REPOSITORY = "Aneesh495/runnel"
 REPOSITORY_ID = "1499809478"
-ASSETS = ("runnel-0.3.0-preview.tgz", "SHA256SUMS", "receipt.json")
+ASSETS = ("runnel-0.4.0-preview.tgz", "SHA256SUMS", "receipt.json")
 DECLARATION = {"tag": TAG, "title": TITLE, "prerelease": True}
 
 
@@ -136,7 +136,7 @@ class GitHubProvider:
         subprocess.run(["gh", "release", "create", TAG, "--repo", REPOSITORY,
                         "--target", commit, "--title", TITLE, "--prerelease",
                         "--notes", "ReScript offline workflow analysis: exact critical-route counts, recorded "
-                        "timing evidence, and simultaneous structural alternatives. "
+                        "timing evidence, exact budget-response curves and digest-bound recorded frontier receipts. "
                         "Verify SHA256SUMS and receipt.json, then install the tarball with Node.js 24.",
                         *[str(dist/name) for name in ASSETS]], check=True, timeout=120)
 

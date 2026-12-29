@@ -572,6 +572,26 @@ let recordedCriticalRoutes = (mapping, pages, declaredAttempt) =>
     })
   )
 
+// Reuse the capture's native eligibility rules rather than infer missing
+// durations or assume skipped jobs ran for zero time.
+let recordedBudgetFrontier = (mapping, pages, declaredAttempt, request) =>
+  recordedTimeline(mapping, pages, declaredAttempt)->Result.flatMap(evidence =>
+    run(mapping, pages, declaredAttempt)->Result.flatMap(snapshot => {
+      let (_, durations, excluded, earlyJobs) = durationEvidence(evidence)
+      if excluded->Array.length > 0 {
+        Error("recorded frontier requires complete eligible duration evidence; skipped or missing jobs are not zero")
+      } else {
+        Snapshot.timingFrontier(snapshot, durations, request)->Result.map(frontier => obj([
+          ("version", JSON.Encode.int(1)),
+          ("model", encoded("recorded-structural-budget-frontier")),
+          ("evidence", evidence), ("snapshot", snapshot), ("eligibleDurations", durations),
+          ("earlyAgainstKnownJobs", JSON.Encode.stringArray(earlyJobs)),
+          ("frontier", frontier),
+        ]))
+      }
+    })
+  )
+
 // Compare the saved rows, not newly inferred execution. Numeric provider ID
 // equality is evidence of identity only, not evidence of another execution.
 let compareRecordedTiming = (beforeMap, beforePages, afterMap, afterPages, beforeAttempt, afterAttempt) => {
