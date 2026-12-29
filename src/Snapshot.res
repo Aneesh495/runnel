@@ -1012,7 +1012,7 @@ let decodeBudgetOffer = (value, index): result<Timing.purchase, string> => {
   }
 }
 
-let timingBudget = (snapshot, durations, request) => decodeGraph(snapshot)->Result.flatMap(graph =>
+let timingBudgetReport = (snapshot, durations, request, frontierMode) => decodeGraph(snapshot)->Result.flatMap(graph =>
   decodeTiming(graph, durations)->Result.flatMap(((weights, missing)) => {
     let ids = Graph.order(graph)
     let edges = ref(0)
@@ -1051,6 +1051,35 @@ let timingBudget = (snapshot, durations, request) => decodeGraph(snapshot)->Resu
             switch problem.contents {
             | Some(message) => Error(message)
             | None =>
+              if frontierMode {
+                let result = Timing.budgetFrontier(graph, weights, offers, budget)
+                let canonicalOffers = offers->Belt.SortArray.stableSortBy((a, b) =>
+                  a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+                Ok(obj([
+                  ("version", JSON.Encode.int(1)),
+                  ("model", str("bounded-structural-budget-frontier")),
+                  ("budget", JSON.Encode.float(budget)),
+                  ("baselineMakespanMs", JSON.Encode.float(result.baselineMakespan)),
+                  ("jobs", JSON.Encode.array(ids->Array.map(id => {
+                    let job = Graph.job(graph, id)->Belt.Option.getExn
+                    obj([("id", str(id)), ("needs", JSON.Encode.stringArray(job.needs)),
+                      ("durationMs", JSON.Encode.float(weights->Belt.MutableMap.String.getExn(id)))])
+                  }))),
+                  ("offers", JSON.Encode.array(canonicalOffers->Array.map((offer: Timing.purchase) =>
+                    obj([("id", str(offer.id)), ("durationMs", JSON.Encode.float(offer.replacement)),
+                      ("cost", JSON.Encode.float(offer.cost))])))),
+                  ("points", JSON.Encode.array(result.points->Array.map((point: Timing.frontierPoint) =>
+                    obj([("cost", JSON.Encode.float(point.choice.cost)),
+                      ("makespanMs", JSON.Encode.float(point.choice.makespan)),
+                      ("savingsMs", JSON.Encode.float(result.baselineMakespan -. point.choice.makespan)),
+                      ("selected", JSON.Encode.stringArray(point.choice.selected)),
+                      ("criticalPath", JSON.Encode.stringArray(point.choice.criticalPath)),
+                      ("cooptimalPortfolios", JSON.Encode.int(point.tied))])))),
+                  ("feasiblePortfolios", JSON.Encode.int(result.feasible)),
+                  ("modelEvaluations", JSON.Encode.int(result.modelEvaluations)),
+                  ("memoHits", JSON.Encode.int(result.memoHits)),
+                ]))
+              } else {
               let result = Timing.optimizeBudget(graph, weights, offers, budget)
               Ok(obj([
                 ("version", JSON.Encode.int(1)),
@@ -1076,6 +1105,7 @@ let timingBudget = (snapshot, durations, request) => decodeGraph(snapshot)->Resu
                   ("modelEvaluations", JSON.Encode.int(1 + result.work.boundEvaluations + result.work.leafEvaluations)),
                 ])),
               ]))
+              }
             }
           })
         | _ => Error("budget: expected version 1, integer budget 0..12000000, at most 12 offers")
@@ -1084,3 +1114,18 @@ let timingBudget = (snapshot, durations, request) => decodeGraph(snapshot)->Resu
     }
   })
 )
+
+let timingBudget = (snapshot, durations, request) =>
+  timingBudgetReport(snapshot, durations, request, false)
+
+let timingFrontier = (snapshot, durations, request) =>
+  timingBudgetReport(snapshot, durations, request, true)
+
+let verifyTimingFrontier = (snapshot, durations, request, receipt) =>
+  timingFrontier(snapshot, durations, request)->Result.flatMap(expected =>
+    if JSON.stringify(expected) == JSON.stringify(receipt) {
+      Ok(obj([("version", JSON.Encode.int(1)), ("verified", JSON.Encode.bool(true))]))
+    } else {
+      Error("frontier receipt differs from the canonical recomputed structural analysis")
+    }
+  )

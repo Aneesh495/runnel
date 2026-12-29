@@ -378,3 +378,84 @@ let optimizeBudget = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>
     countMemoStates: countMemoStates.contents,
   }}
 }
+
+// A budget response curve has one witness for each nondominated cost/time
+// point. Enumerate affordable subsets once: repeated single-budget searches
+// would revisit the same effective duration states and their critical paths.
+type frontierPoint = {choice: budgetChoice, tied: int}
+type frontierResult = {
+  baselineMakespan: float, points: array<frontierPoint>, feasible: int,
+  modelEvaluations: int, memoHits: int,
+}
+
+let budgetFrontier = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>,
+    offers: array<purchase>, budget: float): frontierResult => {
+  let sorted = offers->Belt.SortArray.stableSortBy((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  let size = sorted->Array.length
+  let (baseline, path, _) = forwardModel(graph, durations, None)
+  let revised = Belt.MutableMap.String.make()
+  durations->Belt.MutableMap.String.forEach((id, ms) =>
+    revised->Belt.MutableMap.String.set(id, ms))
+  let memo = Belt.MutableMap.String.make()
+  memo->Belt.MutableMap.String.set("", {makespan: baseline, criticalPath: path})
+  let byCost: Belt.MutableMap.String.t<frontierPoint> = Belt.MutableMap.String.make()
+  let feasible = ref(0)
+  let evaluations = ref(1)
+  let hits = ref(0)
+  let rec search = (i, cost, chosen, key) => {
+    if i == size {
+      feasible.contents = feasible.contents + 1
+      let witness: budgetWitness = switch memo->Belt.MutableMap.String.get(key) {
+      | Some(witness) =>
+        hits.contents = hits.contents + 1
+        witness
+      | None =>
+        let (makespan, criticalPath, _) = forwardModel(graph, revised, None)
+        let witness: budgetWitness = {makespan, criticalPath}
+        evaluations.contents = evaluations.contents + 1
+        memo->Belt.MutableMap.String.set(key, witness)
+        witness
+      }
+      let costKey = JSON.stringify(JSON.Encode.float(cost))
+      let choice: budgetChoice = {makespan: witness.makespan, cost, selected: chosen, criticalPath: witness.criticalPath}
+      switch byCost->Belt.MutableMap.String.get(costKey) {
+      | Some(point) =>
+        if choice.makespan < point.choice.makespan {
+          byCost->Belt.MutableMap.String.set(costKey, {choice, tied: 1})
+        } else if choice.makespan == point.choice.makespan {
+          // Exclusion-first traversal leaves the earliest witness intact.
+          byCost->Belt.MutableMap.String.set(costKey, {...point, tied: point.tied + 1})
+        }
+      | None => byCost->Belt.MutableMap.String.set(costKey, {choice, tied: 1})
+      }
+    } else {
+      let offer = sorted->Belt.Array.getExn(i)
+      search(i + 1, cost, chosen, key)
+      if cost +. offer.cost <= budget {
+        let previous = revised->Belt.MutableMap.String.getExn(offer.id)
+        revised->Belt.MutableMap.String.set(offer.id, offer.replacement)
+        search(i + 1, cost +. offer.cost, chosen->Array.concat([offer.id]),
+          previous == offer.replacement ? key : key ++ ":" ++ Int.toString(i))
+        revised->Belt.MutableMap.String.set(offer.id, previous)
+      }
+    }
+  }
+  search(0, 0.0, [], "")
+  let candidates: array<frontierPoint> = []
+  byCost->Belt.MutableMap.String.forEach((_, point) => candidates->Array.push(point))
+  let ordered = candidates->Belt.SortArray.stableSortBy((a, b) =>
+    a.choice.cost < b.choice.cost ? -1 : a.choice.cost > b.choice.cost ? 1 : 0)
+  let points: array<frontierPoint> = []
+  ordered->Array.forEach(point => {
+    switch points->Belt.Array.get(points->Array.length - 1) {
+    | None => points->Array.push(point)
+    | Some(previous) =>
+      if point.choice.makespan < previous.choice.makespan {
+        points->Array.push(point)
+      }
+    }
+  })
+  {baselineMakespan: baseline, points, feasible: feasible.contents,
+   modelEvaluations: evaluations.contents, memoHits: hits.contents}
+}
