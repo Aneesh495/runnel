@@ -247,41 +247,134 @@ let criticalRouteCensus = (graph: Graph.t, baseline: analysis): routeCensus => {
 // real-world cost inference: both cost and duration are declared inputs.
 type purchase = {id: string, replacement: float, cost: float}
 type budgetChoice = {makespan: float, cost: float, selected: array<string>, criticalPath: array<string>}
-type budgetResult = {baselineMakespan: float, best: budgetChoice, feasible: int, optimal: int}
+type budgetWitness = {makespan: float, criticalPath: array<string>}
+type budgetWork = {
+  visited: int, evaluated: int, pruned: int,
+  boundEvaluations: int, boundMemoHits: int,
+  leafEvaluations: int, leafMemoHits: int, countMemoStates: int,
+}
+type budgetResult = {baselineMakespan: float, best: budgetChoice, feasible: int, optimal: int, work: budgetWork}
 
 let optimizeBudget = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>, offers: array<purchase>, budget: float): budgetResult => {
   let sorted = offers->Belt.SortArray.stableSortBy((a, b) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  let size = sorted->Array.length
   let (baseline, path, _) = forwardModel(graph, durations, None)
   let revised = Belt.MutableMap.String.make()
-  durations->Belt.MutableMap.String.forEach((id, ms) => revised->Belt.MutableMap.String.set(id, ms))
+  let optimistic = Belt.MutableMap.String.make()
+  durations->Belt.MutableMap.String.forEach((id, ms) => {
+    revised->Belt.MutableMap.String.set(id, ms)
+    optimistic->Belt.MutableMap.String.set(id, ms)
+  })
+  sorted->Array.forEach(offer => optimistic->Belt.MutableMap.String.set(offer.id, offer.replacement))
   let best = ref({makespan: baseline, cost: 0.0, selected: [], criticalPath: path})
-  let feasible = ref(0)
   let optimal = ref(0)
-  let rec search = (i, cost, chosen) => {
-    if cost <= budget {
-      if i == sorted->Array.length {
-        let (makespan, criticalPath, _) = forwardModel(graph, revised, None)
-        feasible.contents = feasible.contents + 1
-        let incumbent = best.contents
-        if makespan < incumbent.makespan || (makespan == incumbent.makespan && cost < incumbent.cost) {
-          best.contents = {makespan, cost, selected: chosen, criticalPath}
-          optimal.contents = 1
-        } else if makespan == incumbent.makespan && cost == incumbent.cost {
-          optimal.contents = optimal.contents + 1
-        }
+  let visited = ref(0)
+  let evaluated = ref(0)
+  let pruned = ref(0)
+  let boundEvaluations = ref(0)
+  let boundMemoHits = ref(0)
+  let leafEvaluations = ref(0)
+  let leafMemoHits = ref(0)
+  let countMemoStates = ref(0)
+  let countMemo = Belt.MutableMap.String.make()
+  let boundMemo = Belt.MutableMap.String.make()
+  let leafMemo = Belt.MutableMap.String.make()
+  leafMemo->Belt.MutableMap.String.set("", {makespan: baseline, criticalPath: path})
+  // Exact cost-only suffix counts remain valid even for leaves discarded by
+  // the objective proof. Cost was validated as an exact integer at the boundary.
+  let rec countSuffix = (i, remaining) => {
+    let key = Int.toString(i) ++ ":" ++ JSON.stringify(JSON.Encode.float(remaining))
+    switch countMemo->Belt.MutableMap.String.get(key) {
+    | Some(count) => count
+    | None =>
+      let count = if i == size {
+        1
       } else {
         let offer = sorted->Belt.Array.getExn(i)
-        search(i + 1, cost, chosen)
+        let excluded = countSuffix(i + 1, remaining)
+        excluded + (offer.cost <= remaining ? countSuffix(i + 1, remaining -. offer.cost) : 0)
+      }
+      countMemoStates.contents = countMemoStates.contents + 1
+      countMemo->Belt.MutableMap.String.set(key, count)
+      count
+    }
+  }
+  // Optimistic durations include every remaining reduction, even if their
+  // combined cost would exceed the budget. Because all reductions are
+  // non-increasing, the resulting longest-path duration is a sound bound.
+  // The effective excluded-ID indices fully describe this optimistic state.
+  let lowerBound = key => switch boundMemo->Belt.MutableMap.String.get(key) {
+  | Some(value) =>
+    boundMemoHits.contents = boundMemoHits.contents + 1
+    value
+  | None =>
+    let (value, _, _) = forwardModel(graph, optimistic, None)
+    boundEvaluations.contents = boundEvaluations.contents + 1
+    boundMemo->Belt.MutableMap.String.set(key, value)
+    value
+  }
+  // The selected effective indices determine all job durations and the
+  // canonical critical-path witness. No-op purchases may share a witness
+  // but are still distinct cost/selection leaves for exact tie counting.
+  let leafWitness = key => switch leafMemo->Belt.MutableMap.String.get(key) {
+  | Some(value) =>
+    leafMemoHits.contents = leafMemoHits.contents + 1
+    value
+  | None =>
+    let (makespan, criticalPath, _) = forwardModel(graph, revised, None)
+    let value: budgetWitness = {makespan, criticalPath}
+    leafEvaluations.contents = leafEvaluations.contents + 1
+    leafMemo->Belt.MutableMap.String.set(key, value)
+    value
+  }
+  let rec search = (i, cost, chosen, excludedKey, selectedKey) => {
+    visited.contents = visited.contents + 1
+    if i == size {
+      evaluated.contents = evaluated.contents + 1
+      let witness = leafWitness(selectedKey)
+      let incumbent = best.contents
+      if witness.makespan < incumbent.makespan || (witness.makespan == incumbent.makespan && cost < incumbent.cost) {
+        best.contents = {makespan: witness.makespan, cost, selected: chosen, criticalPath: witness.criticalPath}
+        optimal.contents = 1
+      } else if witness.makespan == incumbent.makespan && cost == incumbent.cost {
+        optimal.contents = optimal.contents + 1
+      }
+    } else {
+      // Do not spend a bound evaluation on the last two leaves. Strict
+      // pruning only: equal time and equal cost may contain more optima.
+      let discard = if i + 1 < size {
+        let bound = lowerBound(excludedKey)
+        let incumbent = best.contents
+        bound > incumbent.makespan || (bound == incumbent.makespan && cost > incumbent.cost)
+      } else {
+        false
+      }
+      if discard {
+        pruned.contents = pruned.contents + countSuffix(i, budget -. cost)
+      } else {
+        let offer = sorted->Belt.Array.getExn(i)
+        let previous = revised->Belt.MutableMap.String.getExn(offer.id)
+        let changes = previous != offer.replacement
+        let index = ":" ++ Int.toString(i)
+        optimistic->Belt.MutableMap.String.set(offer.id, previous)
+        search(i + 1, cost, chosen, changes ? excludedKey ++ index : excludedKey, selectedKey)
+        optimistic->Belt.MutableMap.String.set(offer.id, offer.replacement)
         if cost +. offer.cost <= budget {
-          let previous = revised->Belt.MutableMap.String.getExn(offer.id)
           revised->Belt.MutableMap.String.set(offer.id, offer.replacement)
-          search(i + 1, cost +. offer.cost, chosen->Array.concat([offer.id]))
+          search(i + 1, cost +. offer.cost, chosen->Array.concat([offer.id]), excludedKey,
+            changes ? selectedKey ++ index : selectedKey)
           revised->Belt.MutableMap.String.set(offer.id, previous)
         }
       }
     }
   }
-  search(0, 0.0, [])
-  {baselineMakespan: baseline, best: best.contents, feasible: feasible.contents, optimal: optimal.contents}
+  search(0, 0.0, [], "", "")
+  let feasible = countSuffix(0, budget)
+  {baselineMakespan: baseline, best: best.contents, feasible, optimal: optimal.contents, work: {
+    visited: visited.contents, evaluated: evaluated.contents, pruned: pruned.contents,
+    boundEvaluations: boundEvaluations.contents, boundMemoHits: boundMemoHits.contents,
+    leafEvaluations: leafEvaluations.contents, leafMemoHits: leafMemoHits.contents,
+    countMemoStates: countMemoStates.contents,
+  }}
 }

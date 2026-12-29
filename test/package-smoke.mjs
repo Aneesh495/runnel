@@ -157,6 +157,11 @@ try {
   assert.equal(budget.optimalMakespanMs,5);
   assert.equal(budget.cost,2);assert.deepEqual(budget.selected,["macos"]);
   assert.equal(budget.feasiblePortfolios,3);
+  assert.equal(budget.searchWork.evaluatedPortfolios+budget.searchWork.prunedPortfolios,3);
+  assert.equal(budget.searchWork.leafModelEvaluations+budget.searchWork.leafMemoHits,
+    budget.searchWork.evaluatedPortfolios);
+  assert.equal(budget.searchWork.modelEvaluations,
+    1+budget.searchWork.boundModelEvaluations+budget.searchWork.leafModelEvaluations);
   const timingImpactReport=JSON.parse(cli("timing-impact","snapshot.json","durations.json","64"));
   assert.deepEqual(timingImpactReport.candidates.map(x=>[x.id,x.potentialStructuralSavingsMs]),[["macos",3]]);
   writeFileSync(join(stage,"timestamps.json"), JSON.stringify({version:1,

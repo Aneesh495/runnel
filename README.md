@@ -218,7 +218,21 @@ units, not measured money or time. The exact native objective minimizes
 structural makespan, then total cost; among equal solutions the deterministic
 sorted-ID membership order excludes before including. It reports the chosen
 subset, exact cost, a longest-path witness, feasible subset count and count of
-portfolios tied on both objectives. Empty offers and zero budget are allowed.
+portfolios tied on both objectives. The native search uses a monotone lower
+bound assuming every remaining reduction is applied, even beyond the budget.
+It prunes only strictly worse possibilities (never equal-time/equal-cost ties).
+Exact residual-budget suffix counts account for every skipped feasible leaf,
+and effective duration states memoize bounds and canonical leaf witnesses;
+no-op purchases still count as separate portfolios.
+
+The additive `searchWork` receipt reports visited nodes, evaluated and
+proof-pruned feasible portfolios, bound and leaf model evaluations, memo
+hits and suffix-count memo states. `evaluatedPortfolios + prunedPortfolios`
+always equals `feasiblePortfolios`; `modelEvaluations` includes one baseline
+forward pass. These are structural counts, not measured latency. A dense
+case may cost more than enumeration, and a fully tied case cannot discard
+equal optima even when cached model witnesses eliminate repeated graph
+analysis. Empty offers and zero budget are allowed.
 Graph limit: 128 jobs and 1,024 dependencies. It requires complete duration
 evidence and never estimates omitted timings. This is offline structural
 analysis, not an instruction to modify a workflow or a forecast of live CI.
