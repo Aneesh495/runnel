@@ -298,20 +298,23 @@ type reachabilityCover = {essential: array<coverEdge>, redundant: array<coverEdg
 
 // Derived relation only, not a change to any prerequisite or gate condition.
 // Bounded to small abstract graphs so a report has predictable cost.
-let reachabilityCover = (graph: t): result<reachabilityCover, string> => {
+type coverMeasure = {cover: reachabilityCover, ancestorVisits: int}
+let reachabilityCoverMeasured = (graph: t): result<coverMeasure, string> => {
   if graph.ordered->Array.length > 128 {
     Error("reachability cover is limited to 128 vertices")
   } else {
     let closure = Belt.MutableMap.String.make()
+    let ancestorVisits = ref(0)
     let essential = []
     let redundant = []
     graph.ordered->Array.forEach(id => {
       let needs = (graph.nodes->Belt.MutableMap.String.getExn(id)).node.needs
       let indirectlyReached = Belt.MutableMap.String.make()
       needs->Array.forEach(parent => {
-        (closure->Belt.MutableMap.String.getExn(parent))->Array.forEach(ancestor =>
+        (closure->Belt.MutableMap.String.getExn(parent))->Array.forEach(ancestor => {
+          ancestorVisits.contents = ancestorVisits.contents + 1
           indirectlyReached->Belt.MutableMap.String.set(ancestor, true)
-        )
+        })
       })
       needs->Array.forEach(parent => {
         let edge = {jobId: id, prerequisite: parent}
@@ -324,12 +327,19 @@ let reachabilityCover = (graph: t): result<reachabilityCover, string> => {
       let all = Belt.MutableMap.String.make()
       needs->Array.forEach(parent => all->Belt.MutableMap.String.set(parent, true))
       needs->Array.forEach(parent => {
-        (closure->Belt.MutableMap.String.getExn(parent))->Array.forEach(ancestor =>
+        (closure->Belt.MutableMap.String.getExn(parent))->Array.forEach(ancestor => {
+          ancestorVisits.contents = ancestorVisits.contents + 1
           all->Belt.MutableMap.String.set(ancestor, true)
-        )
+        })
       })
       closure->Belt.MutableMap.String.set(id, all->Belt.MutableMap.String.keysToArray)
     })
-    Ok({essential, redundant})
+    Ok({cover: {essential, redundant}, ancestorVisits: ancestorVisits.contents})
   }
 }
+
+let reachabilityCover = graph => switch reachabilityCoverMeasured(graph) {
+  | Ok(result) => Ok(result.cover)
+  | Error(reason) => Error(reason)
+}
+

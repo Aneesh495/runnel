@@ -55,3 +55,7 @@ type reachabilityCover = {essential: array<coverEdge>, redundant: array<coverEdg
 /** Bounded read-only unweighted reachability cover. Never removes original
     dependencies or asserts equivalence of observed gates, conditions, or timing. */
 let reachabilityCover: t => result<reachabilityCover, string>
+
+/** Count ancestor visits in the exact bounded read-only cover computation. */
+type coverMeasure = {cover: reachabilityCover, ancestorVisits: int}
+let reachabilityCoverMeasured: t => result<coverMeasure, string>

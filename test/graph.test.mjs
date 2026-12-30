@@ -97,3 +97,18 @@ test("native cover matches independent deletion on every five-vertex forward DAG
     }
   }
 });
+
+import {reachabilityCoverMeasured} from "../src/Graph.res.mjs";
+test("dense 128-vertex cover reuses already reached ancestor sets",()=>{
+  const labels=Array.from({length:128},(_,i)=>"n"+String(i).padStart(3,"0"));
+  const g=graph(labels.map((id,i)=>node(id,labels.slice(0,i))));
+  const actual=reachabilityCoverMeasured(g);
+  assert.equal(actual.TAG,"Ok");
+  assert.deepEqual(actual._0.cover,reachabilityCover(g)._0);
+  assert.deepEqual(actual._0.cover.essential,labels.slice(1).map((id,i)=>({jobId:id,prerequisite:labels[i]})));
+  assert.equal(actual._0.cover.redundant.length,8001);
+  const baseline=2*128*127*126/6;
+  assert.equal(baseline,682752);
+  console.log("DENSE COVER ancestor visits",actual._0.ancestorVisits,"old double traversal",baseline);
+  assert.equal(actual._0.ancestorVisits,8001);
+});
