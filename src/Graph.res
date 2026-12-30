@@ -304,35 +304,44 @@ let reachabilityCoverMeasured = (graph: t): result<coverMeasure, string> => {
     Error("reachability cover is limited to 128 vertices")
   } else {
     let closure = Belt.MutableMap.String.make()
+    let positions = Belt.MutableMap.String.make()
+    graph.ordered->Array.forEachWithIndex((id, index) =>
+      positions->Belt.MutableMap.String.set(id, index)
+    )
     let ancestorVisits = ref(0)
     let essential = []
     let redundant = []
     graph.ordered->Array.forEach(id => {
       let needs = (graph.nodes->Belt.MutableMap.String.getExn(id)).node.needs
-      let indirectlyReached = Belt.MutableMap.String.make()
-      needs->Array.forEach(parent => {
-        (closure->Belt.MutableMap.String.getExn(parent))->Array.forEach(ancestor => {
-          ancestorVisits.contents = ancestorVisits.contents + 1
-          indirectlyReached->Belt.MutableMap.String.set(ancestor, true)
-        })
+      // Descending topological order puts possible intermediate ancestors
+      // before the direct edges they make redundant. A covered predecessor
+      // contributes nothing new: its entire ancestor set is already covered.
+      let ordered = needs->Belt.SortArray.stableSortBy((a, b) =>
+        (positions->Belt.MutableMap.String.getExn(b)) - (positions->Belt.MutableMap.String.getExn(a))
+      )
+      let covered = Belt.MutableMap.String.make()
+      let indirect = Belt.MutableMap.String.make()
+      ordered->Array.forEach(parent => {
+        if covered->Belt.MutableMap.String.has(parent) {
+          indirect->Belt.MutableMap.String.set(parent, true)
+        } else {
+          covered->Belt.MutableMap.String.set(parent, true)
+          (closure->Belt.MutableMap.String.getExn(parent))->Array.forEach(ancestor => {
+            ancestorVisits.contents = ancestorVisits.contents + 1
+            covered->Belt.MutableMap.String.set(ancestor, true)
+          })
+        }
       })
+      // Preserve the public canonical edge ordering.
       needs->Array.forEach(parent => {
         let edge = {jobId: id, prerequisite: parent}
-        if indirectlyReached->Belt.MutableMap.String.has(parent) {
+        if indirect->Belt.MutableMap.String.has(parent) {
           redundant->Array.push(edge)
         } else {
           essential->Array.push(edge)
         }
       })
-      let all = Belt.MutableMap.String.make()
-      needs->Array.forEach(parent => all->Belt.MutableMap.String.set(parent, true))
-      needs->Array.forEach(parent => {
-        (closure->Belt.MutableMap.String.getExn(parent))->Array.forEach(ancestor => {
-          ancestorVisits.contents = ancestorVisits.contents + 1
-          all->Belt.MutableMap.String.set(ancestor, true)
-        })
-      })
-      closure->Belt.MutableMap.String.set(id, all->Belt.MutableMap.String.keysToArray)
+      closure->Belt.MutableMap.String.set(id, covered->Belt.MutableMap.String.keysToArray)
     })
     Ok({cover: {essential, redundant}, ancestorVisits: ancestorVisits.contents})
   }
