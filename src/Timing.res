@@ -281,14 +281,29 @@ let optimizeBudget = (graph: Graph.t, durations: Belt.MutableMap.String.t<float>
   let boundMemo = Belt.MutableMap.String.make()
   let leafMemo = Belt.MutableMap.String.make()
   leafMemo->Belt.MutableMap.String.set("", {makespan: baseline, criticalPath: path})
+  // If the remaining budget covers the sum of the suffix costs, all its
+  // subsets are affordable. Cache that exact closed form by suffix index.
+  let suffixCost = Belt.Array.make(size + 1, 0.0)
+  let suffixWays = Belt.Array.make(size + 1, 1)
+  let suffix = ref(size - 1)
+  while suffix.contents >= 0 {
+    let i = suffix.contents
+    let offer = sorted->Belt.Array.getExn(i)
+    suffixCost[i] = offer.cost +. suffixCost->Belt.Array.getExn(i + 1)
+    suffixWays[i] = 2 * suffixWays->Belt.Array.getExn(i + 1)
+    suffix.contents = i - 1
+  }
   // Exact cost-only suffix counts remain valid even for leaves discarded by
   // the objective proof. Cost was validated as an exact integer at the boundary.
   let rec countSuffix = (i, remaining) => {
-    let key = Int.toString(i) ++ ":" ++ JSON.stringify(JSON.Encode.float(remaining))
+    let allAffordable = remaining >= suffixCost->Belt.Array.getExn(i)
+    let key = Int.toString(i) ++ ":" ++ (allAffordable ? "all" : JSON.stringify(JSON.Encode.float(remaining)))
     switch countMemo->Belt.MutableMap.String.get(key) {
     | Some(count) => count
     | None =>
-      let count = if i == size {
+      let count = if allAffordable {
+        suffixWays->Belt.Array.getExn(i)
+      } else if i == size {
         1
       } else {
         let offer = sorted->Belt.Array.getExn(i)
