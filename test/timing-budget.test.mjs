@@ -152,3 +152,22 @@ test("frontier ties, normalized receipt and altered claims are checked",()=>{
  assert.equal(noops.points[0].cooptimalPortfolios,4096);assert.equal(noops.modelEvaluations,1);assert.equal(noops.memoHits,4096);
  console.log("Frontier proof: six altered receipts rejected, changed inputs rejected, all 4096 free ties retained from one effective model.");
 });
+
+test("affordable suffixes use closed cardinalities without changing the budget proof",()=>{
+ const jobs=Array.from({length:12},(_,i)=>job("n"+String(i).padStart(2,"0")));
+ const base=Object.fromEntries(jobs.map(j=>[j.id,100]));
+ const offers=jobs.map((j,i)=>({id:j.id,durationMs:100,cost:1+(i%3)}));
+ const budget=offers.reduce((sum,x)=>sum+x.cost,0);
+ const actual=ok(jobs,base,budget,offers);
+ assert.deepEqual(actual.selected,[]);
+ assert.equal(actual.optimalMakespanMs,100);
+ assert.equal(actual.cost,0);
+ assert.equal(actual.feasiblePortfolios,4096);
+ assert.equal(actual.cooptimalPortfolios,1);
+ assert.equal(actual.searchWork.prunedPortfolios+actual.searchWork.evaluatedPortfolios,4096);
+ // Full-budget suffixes share a single closed-form state per index.
+ assert.ok(actual.searchWork.countMemoStates<=13,JSON.stringify(actual.searchWork));
+ const free=ok(jobs,base,0,offers.map(o=>({...o,cost:0})));
+ assert.equal(free.feasiblePortfolios,4096);assert.equal(free.cooptimalPortfolios,4096);
+ assert.equal(free.searchWork.countMemoStates,1);
+});
